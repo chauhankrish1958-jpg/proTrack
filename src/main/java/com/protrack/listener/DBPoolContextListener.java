@@ -14,6 +14,17 @@ public class DBPoolContextListener implements ServletContextListener {
     @Override
     public void contextInitialized(ServletContextEvent sce) {
         sce.getServletContext().log("[DBPoolContextListener] ProTrack application context initialized.");
+
+        // Configurable session cookie secure attribute from context param, system property, or env var
+        String secureParam = sce.getServletContext().getInitParameter("protrack.session.cookie.secure");
+        String secureProp = System.getProperty("protrack.session.cookie.secure", System.getenv("PROTRACK_SESSION_COOKIE_SECURE"));
+        boolean isSecure = "true".equalsIgnoreCase(secureProp) || "true".equalsIgnoreCase(secureParam);
+        try {
+            sce.getServletContext().getSessionCookieConfig().setSecure(isSecure);
+            sce.getServletContext().log("[DBPoolContextListener] Session cookie secure attribute set to: " + isSecure);
+        } catch (IllegalStateException e) {
+            sce.getServletContext().log("[DBPoolContextListener] Could not modify session cookie config dynamically: " + e.getMessage());
+        }
     }
 
     @Override

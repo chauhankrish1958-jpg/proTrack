@@ -21,7 +21,22 @@
         <listener-class>com.protrack.listener.TaskSchedulerListener</listener-class>
     </listener>
 
-    <!-- Explicit Filter Pipeline Ordering: EncodingFilter First, then AuthenticationFilter -->
+    <!-- Configurable Session Cookie Security Parameter -->
+    <context-param>
+        <param-name>protrack.session.cookie.secure</param-name>
+        <param-value>false</param-value>
+    </context-param>
+
+    <!-- Explicit Filter Pipeline Ordering: SecurityHeadersFilter First, then EncodingFilter, then AuthenticationFilter -->
+    <filter>
+        <filter-name>SecurityHeadersFilter</filter-name>
+        <filter-class>com.protrack.filter.SecurityHeadersFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>SecurityHeadersFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
     <filter>
         <filter-name>EncodingFilter</filter-name>
         <filter-class>com.protrack.filter.EncodingFilter</filter-class>
@@ -45,8 +60,6 @@
         <session-timeout>30</session-timeout>
         <cookie-config>
             <http-only>true</http-only>
-            <!-- Set to true when terminating TLS/HTTPS in production -->
-            <secure>false</secure>
             <name>PROTRACK_SESSION</name>
             <!-- Servlet 6 attribute declaration for SameSite cookie protection -->
             <attribute>

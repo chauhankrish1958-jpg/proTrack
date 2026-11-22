@@ -123,7 +123,12 @@
             </button>
         </form>
 
-        <!-- Viva Demonstration Demo Accounts -->
+        <% 
+            boolean isDemoMode = "true".equalsIgnoreCase(System.getProperty("protrack.demo.mode"))
+                    || "true".equalsIgnoreCase(System.getenv("PROTRACK_DEMO_MODE"));
+            if (isDemoMode) {
+        %>
+        <!-- Viva Demonstration Demo Accounts (Visible ONLY in Demo Mode) -->
         <div class="mt-4 pt-3 border-top">
             <div class="small fw-semibold text-secondary mb-2 d-flex align-items-center">
                 <i class="bi bi-lightning-charge-fill text-warning me-1"></i> Quick Demo Accounts (Click to Fill):
@@ -140,6 +145,7 @@
                 </button>
             </div>
         </div>
+        <% } %>
 
         <div class="text-center mt-4">
             <span class="text-muted small">Don't have an account?</span>

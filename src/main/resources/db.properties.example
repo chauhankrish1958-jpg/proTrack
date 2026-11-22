@@ -1,0 +1,14 @@
+# ========================================================
+# ProTrack Database Configuration Template (Example)
+# ========================================================
+# Copy this file to db.properties or provide environment variables
+# (DB_URL, DB_USER, DB_PASSWORD, DB_DRIVER).
+# ========================================================
+db.driver=com.mysql.cj.jdbc.Driver
+db.url=jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:project_management_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+db.user=${DB_USER:protrack_user}
+db.password=${DB_PASSWORD:your_secure_password_here}
+
+# Connection pool sizing parameters
+db.initialSize=5
+db.maxTotal=20

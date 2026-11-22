@@ -40,23 +40,23 @@ public class DBConnection {
             System.err.println("[DBConnection] Notice: Unable to load db.properties: " + e.getMessage());
         }
 
-        // Environment variables override properties file for cloud and container deployments
-        jdbcDriver = System.getenv("DB_DRIVER");
+        // Environment variables and system properties override properties file
+        jdbcDriver = System.getProperty("db.driver", System.getenv("DB_DRIVER"));
         if (jdbcDriver == null || jdbcDriver.trim().isEmpty()) {
             jdbcDriver = props.getProperty("db.driver", "com.mysql.cj.jdbc.Driver");
         }
 
-        jdbcUrl = System.getenv("DB_URL");
+        jdbcUrl = System.getProperty("db.url", System.getProperty("DB_URL", System.getenv("DB_URL")));
         if (jdbcUrl == null || jdbcUrl.trim().isEmpty()) {
             jdbcUrl = props.getProperty("db.url", "jdbc:mysql://localhost:3306/project_management_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8");
         }
 
-        jdbcUser = System.getenv("DB_USER");
+        jdbcUser = System.getProperty("db.user", System.getProperty("DB_USER", System.getenv("DB_USER")));
         if (jdbcUser == null || jdbcUser.trim().isEmpty()) {
             jdbcUser = props.getProperty("db.user", "root");
         }
 
-        jdbcPassword = System.getenv("DB_PASSWORD");
+        jdbcPassword = System.getProperty("db.password", System.getProperty("DB_PASSWORD", System.getenv("DB_PASSWORD")));
         if (jdbcPassword == null) {
             jdbcPassword = props.getProperty("db.password", "root");
         }
