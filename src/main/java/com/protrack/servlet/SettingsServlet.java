@@ -27,6 +27,13 @@ public class SettingsServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
+        HttpSession session = request.getSession(false);
+        User currentUser = (session != null) ? (User) session.getAttribute("currentUser") : null;
+        if (currentUser == null || currentUser.getRole() != com.protrack.model.Role.ADMIN) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access Denied: Administrator role required.");
+            return;
+        }
+
         List<SystemSetting> settingsList = settingsService.getSettingsList();
         Map<String, String> settingsMap = settingsService.getAllSettings();
 
@@ -42,6 +49,10 @@ public class SettingsServlet extends HttpServlet {
 
         HttpSession session = request.getSession(false);
         User currentUser = (session != null) ? (User) session.getAttribute("currentUser") : null;
+        if (currentUser == null || currentUser.getRole() != com.protrack.model.Role.ADMIN) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access Denied: Administrator role required.");
+            return;
+        }
         Integer actorUserId = (currentUser != null) ? currentUser.getId() : null;
 
         try {
@@ -53,6 +64,7 @@ public class SettingsServlet extends HttpServlet {
 
             if (appName != null) {
                 settingsService.updateSetting("app_name", appName.trim(), "Application branding title", actorUserId);
+                getServletContext().setAttribute("app_name", appName.trim());
             }
             if (companyName != null) {
                 settingsService.updateSetting("company_name", companyName.trim(), "Organization name", actorUserId);

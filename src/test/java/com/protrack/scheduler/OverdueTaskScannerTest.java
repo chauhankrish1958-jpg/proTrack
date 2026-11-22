@@ -42,8 +42,7 @@ public class OverdueTaskScannerTest {
     @Test
     @DisplayName("Verify runScan executes taskDAO query and updates metrics under ReentrantLock")
     public void testRunScanUpdatesMetrics() {
-        Task mockTask = mock(Task.class);
-        when(mockTaskDAO.findOverdueTasks(null)).thenReturn(List.of(mockTask, mockTask));
+        when(mockTaskDAO.countOverdueTasks()).thenReturn(2);
 
         scanner.runScan();
 
@@ -51,7 +50,7 @@ public class OverdueTaskScannerTest {
         assertEquals(1, snapshot.totalScans());
         assertEquals(2, snapshot.lastOverdueCount());
         assertNotEquals("Not yet executed", snapshot.lastScanTime());
-        verify(mockTaskDAO, times(1)).findOverdueTasks(null);
+        verify(mockTaskDAO, times(1)).countOverdueTasks();
     }
 
     @Test
@@ -86,7 +85,7 @@ public class OverdueTaskScannerTest {
     @Test
     @DisplayName("Verify background scanner handles database failure gracefully without crashing")
     public void testGracefulExceptionHandling() {
-        when(mockTaskDAO.findOverdueTasks(null)).thenThrow(new DatabaseOperationException("Simulated DB Offline"));
+        when(mockTaskDAO.countOverdueTasks()).thenThrow(new DatabaseOperationException("Simulated DB Offline"));
 
         assertDoesNotThrow(() -> scanner.runScan());
 

@@ -123,7 +123,8 @@ public class UserDAOImpl implements UserDAO {
 
         if (query != null && !query.trim().isEmpty()) {
             sql.append(" AND (LOWER(full_name) LIKE ? OR LOWER(email) LIKE ?) ");
-            String wild = "%" + query.trim().toLowerCase() + "%";
+            String escaped = com.protrack.util.ValidationUtil.escapeLikePattern(query.trim().toLowerCase());
+            String wild = "%" + escaped + "%";
             params.add(wild);
             params.add(wild);
         }

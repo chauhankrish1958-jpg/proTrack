@@ -129,10 +129,12 @@ public class TaskService {
 
         validateAssignee(assignedTo, projectId);
 
-        double est = (estimatedHours != null && estimatedHours > 0) ? estimatedHours : 0.0;
-        if (est > 9999.0) {
-            throw new AppException("Estimated hours cannot exceed 9999.");
+        if (estimatedHours != null) {
+            if (!Double.isFinite(estimatedHours) || estimatedHours < 0 || estimatedHours > 9999.0) {
+                throw new AppException("Estimated hours must be between 0 and 9999.");
+            }
         }
+        double est = (estimatedHours != null && estimatedHours > 0) ? estimatedHours : 0.0;
 
         Task task = new Task(0, trimmedTitle, trimmedDesc, projectId, assignedTo,
                 priority != null ? priority : TaskPriority.MEDIUM,
@@ -208,7 +210,7 @@ public class TaskService {
         existing.setStartDate(startDate);
         existing.setDueDate(dueDate);
         if (estimatedHours != null) {
-            if (estimatedHours < 0 || estimatedHours > 9999.0) {
+            if (!Double.isFinite(estimatedHours) || estimatedHours < 0 || estimatedHours > 9999.0) {
                 throw new AppException("Estimated hours must be between 0 and 9999.");
             }
             existing.setEstimatedHours(estimatedHours);
@@ -304,7 +306,7 @@ public class TaskService {
         if (taskId <= 0) {
             throw new AppException("Invalid task identifier.");
         }
-        if (hours <= 0 || hours > 24.0) {
+        if (!Double.isFinite(hours) || hours < 0.25 || hours > 24.0) {
             throw new AppException("Logged hours must be between 0.25 and 24 hours per entry.");
         }
         Date effectiveDate = (logDate != null) ? logDate : new Date(System.currentTimeMillis());

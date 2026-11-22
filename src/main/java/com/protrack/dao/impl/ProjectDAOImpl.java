@@ -144,7 +144,8 @@ public class ProjectDAOImpl implements ProjectDAO {
 
         if (query != null && !query.trim().isEmpty()) {
             sql.append(" AND (LOWER(p.title) LIKE ? OR LOWER(p.description) LIKE ?) ");
-            String wild = "%" + query.trim().toLowerCase() + "%";
+            String escaped = com.protrack.util.ValidationUtil.escapeLikePattern(query.trim().toLowerCase());
+            String wild = "%" + escaped + "%";
             params.add(wild);
             params.add(wild);
         }

@@ -193,7 +193,8 @@ public class TaskDAOImpl implements TaskDAO {
 
         if (query != null && !query.trim().isEmpty()) {
             sql.append(" AND (LOWER(t.task_title) LIKE ? OR LOWER(t.description) LIKE ?) ");
-            String wild = "%" + query.trim().toLowerCase() + "%";
+            String escaped = com.protrack.util.ValidationUtil.escapeLikePattern(query.trim().toLowerCase());
+            String wild = "%" + escaped + "%";
             params.add(wild);
             params.add(wild);
         }

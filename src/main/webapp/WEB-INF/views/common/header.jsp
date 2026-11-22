@@ -3,14 +3,21 @@
 <%@ page import="com.protrack.model.Role" %>
 <%
     User currentUser = (User) session.getAttribute("currentUser");
-    String appName = "ProTrack Enterprise";
+    String appName = (String) application.getAttribute("app_name");
+    if (appName == null) {
+        appName = new com.protrack.service.SettingsService().getSetting("app_name", "ProTrack Enterprise");
+        application.setAttribute("app_name", appName);
+    }
+    String escapedAppName = com.protrack.util.ValidationUtil.escapeXml(appName);
+    String pageTitle = (String) request.getAttribute("pageTitle");
+    String escapedPageTitle = pageTitle != null ? com.protrack.util.ValidationUtil.escapeXml(pageTitle) : null;
 %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><%= request.getAttribute("pageTitle") != null ? request.getAttribute("pageTitle") + " | " + appName : appName %></title>
+    <title><%= escapedPageTitle != null ? escapedPageTitle + " | " + escapedAppName : escapedAppName %></title>
     
     <!-- CSRF & Application Context Meta Tags -->
     <% if (session != null) { %>

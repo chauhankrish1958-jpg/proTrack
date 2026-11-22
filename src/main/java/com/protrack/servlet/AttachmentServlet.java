@@ -77,8 +77,10 @@ public class AttachmentServlet extends HttpServlet {
         int taskId = ValidationUtil.parsePositiveInt(request.getParameter("taskId"), 0);
         if (taskId <= 0) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"Invalid task ID\"}");
+            response.setContentType("application/json;charset=UTF-8");
+            JsonObject err = new JsonObject();
+            err.addProperty("error", "Invalid task ID");
+            response.getWriter().write(gson.toJson(err));
             return;
         }
 
@@ -107,13 +109,17 @@ public class AttachmentServlet extends HttpServlet {
             response.getWriter().write(gson.toJson(jsonArray));
         } catch (AppException e) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"" + e.getMessage() + "\"}");
+            response.setContentType("application/json;charset=UTF-8");
+            JsonObject err = new JsonObject();
+            err.addProperty("error", e.getMessage());
+            response.getWriter().write(gson.toJson(err));
         } catch (Exception e) {
             getServletContext().log("Error fetching attachments for task " + taskId, e);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"Internal server error\"}");
+            response.setContentType("application/json;charset=UTF-8");
+            JsonObject err = new JsonObject();
+            err.addProperty("error", "Internal server error");
+            response.getWriter().write(gson.toJson(err));
         }
     }
 

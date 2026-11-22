@@ -12,6 +12,8 @@ import com.protrack.service.TaskService;
 import com.protrack.service.UserService;
 import com.protrack.util.DateUtil;
 import com.protrack.util.ValidationUtil;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
@@ -32,6 +34,7 @@ import java.util.List;
 })
 public class TaskServlet extends HttpServlet {
 
+    private final Gson gson = new Gson();
     private final TaskService taskService;
     private final ProjectService projectService;
     private final UserService userService;
@@ -292,8 +295,11 @@ public class TaskServlet extends HttpServlet {
                     if (isAjax) {
                         response.setContentType("application/json");
                         response.setCharacterEncoding("UTF-8");
-                        response.getWriter().write("{\"success\":true,\"message\":\"Successfully logged "
-                                + String.format("%.2f", hours) + " hours.\",\"taskId\":" + taskId + "}");
+                        JsonObject json = new JsonObject();
+                        json.addProperty("success", true);
+                        json.addProperty("message", "Successfully logged " + String.format("%.2f", hours) + " hours.");
+                        json.addProperty("taskId", taskId);
+                        response.getWriter().write(gson.toJson(json));
                         return;
                     }
 
@@ -310,8 +316,12 @@ public class TaskServlet extends HttpServlet {
                     if (isAjax) {
                         response.setContentType("application/json");
                         response.setCharacterEncoding("UTF-8");
-                        response.getWriter().write("{\"success\":true,\"message\":\"Task status updated to "
-                                + newStatus.getLabel() + ".\",\"taskId\":" + taskId + ",\"status\":\"" + newStatus.name() + "\"}");
+                        JsonObject json = new JsonObject();
+                        json.addProperty("success", true);
+                        json.addProperty("message", "Task status updated to " + newStatus.getLabel() + ".");
+                        json.addProperty("taskId", taskId);
+                        json.addProperty("status", newStatus.name());
+                        response.getWriter().write(gson.toJson(json));
                         return;
                     }
 
@@ -331,7 +341,7 @@ public class TaskServlet extends HttpServlet {
                         Project proj = projectService.getProjectById(existing.getProjectId());
                         if (proj.getManagerId() != currentUser.getId()) {
                             throw new com.protrack.exception.UnauthorizedAccessException(
-                                    "Access Denied: You can only delete tasks for projects assigned to you.");
+                                     "Access Denied: You can only delete tasks for projects assigned to you.");
                         }
                     }
 
@@ -345,7 +355,10 @@ public class TaskServlet extends HttpServlet {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType("application/json");
                 response.setCharacterEncoding("UTF-8");
-                response.getWriter().write("{\"success\":false,\"error\":\"" + ValidationUtil.escapeXml(e.getMessage()) + "\"}");
+                JsonObject json = new JsonObject();
+                json.addProperty("success", false);
+                json.addProperty("error", e.getMessage());
+                response.getWriter().write(gson.toJson(json));
                 return;
             }
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -357,7 +370,10 @@ public class TaskServlet extends HttpServlet {
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 response.setContentType("application/json");
                 response.setCharacterEncoding("UTF-8");
-                response.getWriter().write("{\"success\":false,\"error\":\"" + ValidationUtil.escapeXml(e.getMessage()) + "\"}");
+                JsonObject json = new JsonObject();
+                json.addProperty("success", false);
+                json.addProperty("error", e.getMessage());
+                response.getWriter().write(gson.toJson(json));
                 return;
             }
             session.setAttribute("flash_error", e.getMessage());
@@ -367,7 +383,10 @@ public class TaskServlet extends HttpServlet {
                 response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 response.setContentType("application/json");
                 response.setCharacterEncoding("UTF-8");
-                response.getWriter().write("{\"success\":false,\"error\":\"An unexpected system error occurred. Please try again.\"}");
+                JsonObject json = new JsonObject();
+                json.addProperty("success", false);
+                json.addProperty("error", "An unexpected system error occurred. Please try again.");
+                response.getWriter().write(gson.toJson(json));
                 return;
             }
             session.setAttribute("flash_error", "An unexpected system error occurred. Please try again.");

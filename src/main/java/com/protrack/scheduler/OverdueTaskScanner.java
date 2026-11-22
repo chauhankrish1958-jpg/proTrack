@@ -114,8 +114,7 @@ public class OverdueTaskScanner {
         int overdueFound = 0;
 
         try {
-            List<Task> overdue = taskDAO.findOverdueTasks(null);
-            overdueFound = (overdue != null) ? overdue.size() : 0;
+            overdueFound = taskDAO.countOverdueTasks();
         } catch (Exception e) {
             // Gracefully handle database unavailability during tests or startup
             // Do not crash the background scheduler thread

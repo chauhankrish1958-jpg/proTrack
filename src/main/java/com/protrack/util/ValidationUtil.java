@@ -56,4 +56,14 @@ public class ValidationUtil {
             return defaultVal;
         }
     }
+
+    /**
+     * Escapes SQL LIKE wildcards (%, _, \) to prevent wildcard injection in search queries.
+     */
+    public static String escapeLikePattern(String input) {
+        if (input == null) return "";
+        return input.replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+    }
 }

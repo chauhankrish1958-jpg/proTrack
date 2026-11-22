@@ -27,12 +27,19 @@ public class UserServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
+        HttpSession session = request.getSession(false);
+        User currentUser = (session != null) ? (User) session.getAttribute("currentUser") : null;
+        if (currentUser == null || currentUser.getRole() != Role.ADMIN) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access Denied: Administrator role required.");
+            return;
+        }
+
         String query = request.getParameter("q");
         String roleParam = request.getParameter("role");
 
         Role roleFilter = null;
         if (roleParam != null && !roleParam.trim().isEmpty() && !"ALL".equalsIgnoreCase(roleParam)) {
-            roleFilter = Role.fromString(roleParam);
+            roleFilter = Role.parseRole(roleParam).orElse(null);
         }
 
         List<User> userList = userService.searchUsers(query, roleFilter);
@@ -51,6 +58,10 @@ public class UserServlet extends HttpServlet {
 
         HttpSession session = request.getSession(false);
         User currentUser = (session != null) ? (User) session.getAttribute("currentUser") : null;
+        if (currentUser == null || currentUser.getRole() != Role.ADMIN) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Access Denied: Administrator role required.");
+            return;
+        }
         Integer actorUserId = (currentUser != null) ? currentUser.getId() : null;
 
         String action = request.getParameter("action");
@@ -65,7 +76,7 @@ public class UserServlet extends HttpServlet {
                     String roleStr = request.getParameter("role");
                     String status = request.getParameter("status");
 
-                    Role role = Role.fromString(roleStr);
+                    Role role = Role.fromStringStrict(roleStr);
                     userService.createUser(fullName, email, password, role, status, actorUserId);
                     session.setAttribute("flash_success", "User \"" + fullName + "\" created successfully.");
                 }
@@ -76,14 +87,14 @@ public class UserServlet extends HttpServlet {
                     String roleStr = request.getParameter("role");
                     String status = request.getParameter("status");
 
-                    Role role = Role.fromString(roleStr);
+                    Role role = Role.fromStringStrict(roleStr);
                     userService.updateUser(userId, fullName, email, role, status, actorUserId);
                     session.setAttribute("flash_success", "User details updated successfully.");
                 }
                 case "changeRole", "assignRole" -> {
                     int userId = ValidationUtil.parsePositiveInt(request.getParameter("userId"), 0);
                     String roleStr = request.getParameter("role");
-                    Role newRole = Role.fromString(roleStr);
+                    Role newRole = Role.fromStringStrict(roleStr);
                     userService.changeUserRole(userId, newRole, actorUserId);
                     session.setAttribute("flash_success", "User role successfully updated to " + newRole.getDisplayName() + ".");
                 }
@@ -94,6 +105,8 @@ public class UserServlet extends HttpServlet {
                 }
                 default -> session.setAttribute("flash_error", "Unknown action: " + action);
             }
+        } catch (IllegalArgumentException e) {
+            session.setAttribute("flash_error", "Invalid user role specified.");
         } catch (AppException e) {
             session.setAttribute("flash_error", e.getMessage());
         } catch (Exception e) {
