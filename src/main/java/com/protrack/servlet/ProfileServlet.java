@@ -40,6 +40,7 @@ public class ProfileServlet extends HttpServlet {
         try {
             // Fresh state from DB
             User freshUser = userService.getUserById(currentUser.getId());
+            freshUser.setPassword(null);
             session.setAttribute("currentUser", freshUser);
 
             List<ActivityLog> myActivities = activityService.getUserActivities(freshUser.getId(), 10);
@@ -75,6 +76,7 @@ public class ProfileServlet extends HttpServlet {
 
                 // Reload fresh user from DB to ensure trimmed and lowercased values are in session
                 User updatedUser = userService.getUserById(currentUser.getId());
+                updatedUser.setPassword(null);
                 session.setAttribute("currentUser", updatedUser);
                 session.setAttribute("flash_success", "Profile details updated successfully.");
             } else if ("changePassword".equalsIgnoreCase(action)) {
@@ -95,11 +97,13 @@ public class ProfileServlet extends HttpServlet {
                 }
                 userService.updateProfilePicture(currentUser.getId(), profilePicture);
                 User updatedUser = userService.getUserById(currentUser.getId());
+                updatedUser.setPassword(null);
                 session.setAttribute("currentUser", updatedUser);
                 session.setAttribute("flash_success", "Profile picture updated successfully.");
             } else if ("removeProfilePicture".equalsIgnoreCase(action)) {
                 userService.updateProfilePicture(currentUser.getId(), null);
                 User updatedUser = userService.getUserById(currentUser.getId());
+                updatedUser.setPassword(null);
                 session.setAttribute("currentUser", updatedUser);
                 session.setAttribute("flash_success", "Profile picture removed successfully.");
             }

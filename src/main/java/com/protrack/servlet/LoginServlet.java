@@ -18,7 +18,15 @@ import java.io.IOException;
 @WebServlet(name = "LoginServlet", urlPatterns = {"/login"})
 public class LoginServlet extends HttpServlet {
 
-    private final AuthService authService = new AuthService();
+    private final AuthService authService;
+
+    public LoginServlet() {
+        this(new AuthService());
+    }
+
+    public LoginServlet(AuthService authService) {
+        this.authService = authService;
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -50,7 +58,20 @@ public class LoginServlet extends HttpServlet {
             HttpSession session = request.getSession(true);
             request.changeSessionId(); // Regenerates session ID to prevent session fixation (Servlet 3.1+)
             com.protrack.util.CSRFTokenUtil.getToken(session); // Generate unique session CSRF token
-            session.setAttribute("currentUser", user);
+
+            // Store a User copy in session with password cleared for security
+            User sessionUser = com.protrack.model.UserFactory.createUser(
+                    user.getId(),
+                    user.getFullName(),
+                    user.getEmail(),
+                    null,
+                    user.getRole(),
+                    user.getStatus()
+            );
+            sessionUser.setCreatedAt(user.getCreatedAt());
+            sessionUser.setUpdatedAt(user.getUpdatedAt());
+            sessionUser.setHasProfilePicture(user.hasProfilePicture());
+            session.setAttribute("currentUser", sessionUser);
             session.setMaxInactiveInterval(30 * 60); // 30 minutes session timeout
 
             // Flash welcome message

@@ -98,6 +98,7 @@ public class AuthenticationFilter implements Filter {
                 return;
             }
             User freshUser = freshUserOpt.get();
+            freshUser.setPassword(null);
             session.setAttribute("currentUser", freshUser);
             session.setAttribute("lastUserValidationTime", now);
             currentUser = freshUser;

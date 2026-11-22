@@ -42,6 +42,9 @@ public class AuthService {
      * Authenticates user with email and plaintext password.
      * Performs automatic hash migration from legacy custom BCrypt to standard BCrypt (cost 12).
      */
+    // Dummy cost-12 BCrypt hash used for timing mitigation on unknown accounts
+    private static final String DUMMY_HASH = "$2a$12$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
     public User authenticate(String email, String password) throws AppException {
         if (!ValidationUtil.isNotEmpty(email) || !ValidationUtil.isNotEmpty(password)) {
             throw new InvalidCredentialsException("Email and password are required.");
@@ -49,14 +52,12 @@ public class AuthService {
 
         Optional<User> userOpt = userDAO.findByEmail(email.trim().toLowerCase());
         if (userOpt.isEmpty()) {
+            // Mitigate user enumeration via timing by executing real BCrypt verification
+            PasswordHasher.verify(password, DUMMY_HASH);
             throw new InvalidCredentialsException("Invalid email or password.");
         }
 
         User user = userOpt.get();
-
-        if (!user.isActive()) {
-            throw new AppException("Your account has been deactivated. Please contact an administrator.");
-        }
 
         // Verify password using standard PasswordHasher first
         boolean matches = PasswordHasher.verify(password, user.getPassword());
@@ -71,6 +72,11 @@ public class AuthService {
 
         if (!matches) {
             throw new InvalidCredentialsException("Invalid email or password.");
+        }
+
+        // Check account activation ONLY AFTER password verification to prevent account enumeration
+        if (!user.isActive()) {
+            throw new AppException("Your account has been deactivated. Please contact an administrator.");
         }
 
         // Upgrade legacy hash or outdated cost factor to modern standard BCrypt cost 12
