@@ -19,6 +19,7 @@ USE `project_management_db`;
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS `task_attachments`;
 DROP TABLE IF EXISTS `task_time_logs`;
 DROP TABLE IF EXISTS `activity_logs`;
 DROP TABLE IF EXISTS `tasks`;
