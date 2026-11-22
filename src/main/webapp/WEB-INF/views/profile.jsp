@@ -38,7 +38,7 @@
                              title="Click to change or delete profile picture"
                              style="cursor: pointer; border-radius: 50%;">
                             <% if (profileUser != null && profileUser.hasProfilePicture()) { %>
-                                <img src="<%= ValidationUtil.escapeXml(profileUser.getProfilePicture()) %>"
+                                <img src="<%= request.getContextPath() %>/profile/avatar"
                                      alt="Profile Picture" id="currentAvatarImg"
                                      class="rounded-circle object-fit-cover shadow-sm"
                                      style="width: 88px; height: 88px; border: 3px solid #6366f1 !important; display: block;">
@@ -194,7 +194,9 @@
 </style>
 
 <!-- Modal: Profile Picture Options (Triggered when user clicks on avatar) -->
-<div class="modal fade" id="avatarModal" tabindex="-1" aria-labelledby="avatarModalLabel" aria-hidden="true">
+<div class="modal fade" id="avatarModal" tabindex="-1" aria-labelledby="avatarModalLabel" aria-hidden="true"
+     data-has-avatar="<%= profileUser != null && profileUser.hasProfilePicture() %>"
+     data-avatar-url="<%= request.getContextPath() %>/profile/avatar">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 400px;">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <div class="modal-header border-0 pb-0">
@@ -207,7 +209,7 @@
                 <!-- Large Avatar Preview -->
                 <div class="mb-3 position-relative d-inline-block">
                     <% if (profileUser != null && profileUser.hasProfilePicture()) { %>
-                        <img id="avatarPreview" src="<%= ValidationUtil.escapeXml(profileUser.getProfilePicture()) %>" 
+                        <img id="avatarPreview" src="<%= request.getContextPath() %>/profile/avatar" 
                              alt="Profile Picture" class="rounded-circle object-fit-cover shadow border" 
                              style="width: 108px; height: 108px; border: 3px solid #6366f1 !important;">
                     <% } else { %>
@@ -230,7 +232,7 @@
                 <form id="avatarForm" action="<%= request.getContextPath() %>/profile" method="POST">
                     <input type="hidden" name="csrfToken" value="${sessionScope.csrfToken}">
                     <input type="hidden" id="avatarAction" name="action" value="updateProfilePicture">
-                    <input type="hidden" id="profilePictureData" name="profilePicture" value="<%= profileUser != null && profileUser.hasProfilePicture() ? ValidationUtil.escapeXml(profileUser.getProfilePicture()) : "" %>">
+                    <input type="hidden" id="profilePictureData" name="profilePicture" value="">
 
                     <!-- Hidden file picker -->
                     <input type="file" id="avatarFileInput" class="d-none" accept="image/png, image/jpeg, image/jpg, image/webp" onchange="handleAvatarFileSelect(this)">
@@ -290,23 +292,51 @@
 </div>
 
 <script>
-    const originalAvatarSrc = "<%= profileUser != null && profileUser.hasProfilePicture() ? ValidationUtil.escapeXml(profileUser.getProfilePicture()) : "" %>";
-    const hasInitialAvatar = <%= profileUser != null && !profileUser.hasProfilePicture() %>;
+    const avatarModalEl = document.getElementById('avatarModal');
+    const hasInitialAvatar = avatarModalEl ? avatarModalEl.getAttribute('data-has-avatar') !== 'true' : true;
+    const originalAvatarSrc = hasInitialAvatar ? '' : (avatarModalEl ? avatarModalEl.getAttribute('data-avatar-url') : '');
 
     function handleAvatarFileSelect(input) {
         if (input.files && input.files[0]) {
             const file = input.files[0];
-            if (file.size > 2 * 1024 * 1024) {
-                alert('Image size exceeds 2MB limit. Please choose a smaller image.');
+            if (file.size > 5 * 1024 * 1024) {
+                alert('Image size exceeds 5MB limit. Please choose a smaller image.');
                 input.value = '';
                 return;
             }
             const reader = new FileReader();
             reader.onload = function(e) {
-                const dataUrl = e.target.result;
-                displayAvatarPreview(dataUrl);
-                document.getElementById('profilePictureData').value = dataUrl;
-                showPendingSave();
+                const img = new Image();
+                img.onload = function() {
+                    let width = img.width;
+                    let height = img.height;
+                    const maxDim = 256;
+                    if (width > maxDim || height > maxDim) {
+                        if (width > height) {
+                            height = Math.round((height * maxDim) / width);
+                            width = maxDim;
+                        } else {
+                            width = Math.round((width * maxDim) / height);
+                            height = maxDim;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const mimeType = (file.type === 'image/jpeg' || file.type === 'image/jpg') ? 'image/jpeg' : 'image/png';
+                    const resizedDataUrl = canvas.toDataURL(mimeType, 0.9);
+
+                    displayAvatarPreview(resizedDataUrl);
+                    document.getElementById('profilePictureData').value = resizedDataUrl;
+                    showPendingSave();
+                };
+                img.onerror = function() {
+                    alert('Could not process the selected image. Please choose a valid image file.');
+                };
+                img.src = e.target.result;
             };
             reader.readAsDataURL(file);
         }

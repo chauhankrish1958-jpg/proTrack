@@ -20,6 +20,8 @@ public interface UserDAO extends GenericDAO<User, Integer> {
 
     boolean updateProfilePicture(int userId, String profilePicture);
 
+    Optional<String> findProfilePictureByUserId(int userId);
+
     int countUsers();
 
     int countActiveByRole(Role role);

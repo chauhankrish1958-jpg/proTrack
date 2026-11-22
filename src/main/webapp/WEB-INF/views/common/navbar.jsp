@@ -39,7 +39,7 @@
         <div class="dropdown">
             <button class="btn btn-link text-decoration-none p-0 d-flex align-items-center dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                 <% if (navUser != null && navUser.hasProfilePicture()) { %>
-                    <img src="<%= com.protrack.util.ValidationUtil.escapeXml(navUser.getProfilePicture()) %>" 
+                    <img src="<%= navCp %>/profile/avatar" 
                          alt="Avatar" class="rounded-circle object-fit-cover shadow-sm border" 
                          style="width: 38px; height: 38px; border: 2px solid #818cf8 !important;">
                 <% } else { %>

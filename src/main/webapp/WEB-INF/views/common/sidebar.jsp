@@ -98,7 +98,7 @@
     <% if (user != null) { %>
     <div class="sidebar-user">
         <% if (user.hasProfilePicture()) { %>
-            <img src="<%= com.protrack.util.ValidationUtil.escapeXml(user.getProfilePicture()) %>" 
+            <img src="<%= cp %>/profile/avatar" 
                  alt="Avatar" class="rounded-circle object-fit-cover me-2" 
                  style="width: 38px; height: 38px; border: 2px solid #818cf8;">
         <% } else { %>

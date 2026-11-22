@@ -16,6 +16,7 @@ public class User extends BaseEntity {
     protected Role role;
     protected String status = "ACTIVE"; // ACTIVE or INACTIVE
     protected String profilePicture; // Optional avatar URL or Base64 data URI
+    protected boolean hasProfilePicture;
 
     public User() {
         super();
@@ -32,7 +33,11 @@ public class User extends BaseEntity {
     }
 
     public boolean hasProfilePicture() {
-        return profilePicture != null && !profilePicture.trim().isEmpty();
+        return hasProfilePicture || (profilePicture != null && !profilePicture.trim().isEmpty());
+    }
+
+    public void setHasProfilePicture(boolean hasProfilePicture) {
+        this.hasProfilePicture = hasProfilePicture;
     }
 
     public String getProfilePicture() {
@@ -41,6 +46,7 @@ public class User extends BaseEntity {
 
     public void setProfilePicture(String profilePicture) {
         this.profilePicture = profilePicture;
+        this.hasProfilePicture = (profilePicture != null && !profilePicture.trim().isEmpty());
     }
 
     // Role-based capability checks (Demonstrates Polymorphism in subclasses)

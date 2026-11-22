@@ -200,14 +200,117 @@ public class UserService {
         activityDAO.log(userId, "PROFILE_UPDATE", existing.getFullName() + " updated their personal profile.", "USER", userId);
     }
 
+    public void validateProfilePicture(String profilePicture) throws AppException {
+        if (profilePicture == null || profilePicture.trim().isEmpty()) {
+            return;
+        }
+        String trimmed = profilePicture.trim();
+        String lower = trimmed.toLowerCase();
+
+        // Reject dangerous/unsupported protocols and formats
+        if (lower.startsWith("javascript:") || lower.startsWith("http:") || lower.startsWith("data:text/html")
+                || lower.contains("image/svg") || lower.endsWith(".svg") || lower.contains(".svg?")) {
+            throw new AppException("Invalid profile picture format. Disallowed format or protocol.");
+        }
+
+        // Case (b): https:// URL <= 500 chars
+        if (trimmed.startsWith("https://")) {
+            if (trimmed.length() > 500) {
+                throw new AppException("Profile picture URL exceeds maximum length of 500 characters.");
+            }
+            try {
+                java.net.URI uri = java.net.URI.create(trimmed);
+                if (!"https".equalsIgnoreCase(uri.getScheme())) {
+                    throw new AppException("Only HTTPS URLs are allowed for profile pictures.");
+                }
+            } catch (Exception e) {
+                throw new AppException("Invalid HTTPS URL for profile picture.");
+            }
+            return;
+        }
+
+        // Case (a): data:image/png|jpeg|webp;base64,...
+        java.util.regex.Pattern dataUriPattern = java.util.regex.Pattern.compile(
+                "^data:image/(png|jpeg|webp);base64,(.+)$",
+                java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.DOTALL
+        );
+        java.util.regex.Matcher matcher = dataUriPattern.matcher(trimmed);
+        if (!matcher.matches()) {
+            throw new AppException("Invalid profile picture format. Only PNG, JPEG, WEBP data URIs (<= 200 KB) or HTTPS URLs (<= 500 chars) are accepted.");
+        }
+
+        String mimeSubtype = matcher.group(1).toLowerCase();
+        String base64Data = matcher.group(2).trim();
+
+        byte[] decodedBytes;
+        try {
+            decodedBytes = java.util.Base64.getDecoder().decode(base64Data);
+        } catch (IllegalArgumentException e) {
+            throw new AppException("Profile picture contains invalid Base64 data.");
+        }
+
+        if (decodedBytes.length == 0 || decodedBytes.length > 200 * 1024) {
+            throw new AppException("Profile picture decoded size must be non-empty and not exceed 200 KB.");
+        }
+
+        // Magic bytes verification
+        boolean magicMatch = false;
+        if ("png".equals(mimeSubtype)) {
+            // PNG signature: 89 50 4E 47 0D 0A 1A 0A
+            if (decodedBytes.length >= 8
+                    && (decodedBytes[0] & 0xFF) == 0x89
+                    && decodedBytes[1] == 0x50
+                    && decodedBytes[2] == 0x4E
+                    && decodedBytes[3] == 0x47
+                    && decodedBytes[4] == 0x0D
+                    && decodedBytes[5] == 0x0A
+                    && decodedBytes[6] == 0x1A
+                    && decodedBytes[7] == 0x0A) {
+                magicMatch = true;
+            }
+        } else if ("jpeg".equals(mimeSubtype)) {
+            // JPEG signature: FF D8 FF
+            if (decodedBytes.length >= 3
+                    && (decodedBytes[0] & 0xFF) == 0xFF
+                    && (decodedBytes[1] & 0xFF) == 0xD8
+                    && (decodedBytes[2] & 0xFF) == 0xFF) {
+                magicMatch = true;
+            }
+        } else if ("webp".equals(mimeSubtype)) {
+            // WEBP signature: RIFF....WEBP
+            if (decodedBytes.length >= 12
+                    && decodedBytes[0] == 'R'
+                    && decodedBytes[1] == 'I'
+                    && decodedBytes[2] == 'F'
+                    && decodedBytes[3] == 'F'
+                    && decodedBytes[8] == 'W'
+                    && decodedBytes[9] == 'E'
+                    && decodedBytes[10] == 'B'
+                    && decodedBytes[11] == 'P') {
+                magicMatch = true;
+            }
+        }
+
+        if (!magicMatch) {
+            throw new AppException("Profile picture content does not match declared image type (" + mimeSubtype + ").");
+        }
+    }
+
     public void updateProfilePicture(int userId, String profilePicture) throws AppException {
-        User existing = getUserById(userId);
-        existing.setProfilePicture(profilePicture);
-        boolean updated = userDAO.updateProfilePicture(userId, profilePicture);
+        validateProfilePicture(profilePicture);
+        String cleaned = (profilePicture != null && !profilePicture.trim().isEmpty()) ? profilePicture.trim() : null;
+        boolean updated = userDAO.updateProfilePicture(userId, cleaned);
         if (!updated) {
             throw new AppException("Failed to update profile picture.");
         }
-        activityDAO.log(userId, "PROFILE_PICTURE_UPDATE", existing.getFullName() + (profilePicture != null && !profilePicture.isEmpty() ? " updated their profile picture." : " removed their profile picture."), "USER", userId);
+        User existing = getUserById(userId);
+        existing.setProfilePicture(null);
+        existing.setHasProfilePicture(cleaned != null);
+        activityDAO.log(userId, "PROFILE_PICTURE_UPDATE", existing.getFullName() + (cleaned != null ? " updated their profile picture." : " removed their profile picture."), "USER", userId);
+    }
+
+    public Optional<String> getProfilePicture(int userId) {
+        return userDAO.findProfilePictureByUserId(userId);
     }
 
     public void deleteUser(int userId, Integer actorUserId) throws AppException {

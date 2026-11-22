@@ -21,6 +21,9 @@ import java.util.Optional;
  */
 public class UserDAOImpl implements UserDAO {
 
+    private static final String BASE_USER_SELECT =
+            "SELECT user_id, full_name, email, password, role, status, (CASE WHEN profile_picture IS NOT NULL AND TRIM(profile_picture) != '' THEN 1 ELSE 0 END) AS has_avatar, created_at, updated_at FROM users";
+
     private User mapRowToUser(ResultSet rs) throws SQLException {
         int id = rs.getInt("user_id");
         String fullName = rs.getString("full_name");
@@ -35,17 +38,18 @@ public class UserDAOImpl implements UserDAO {
         user.setUpdatedAt(rs.getTimestamp("updated_at"));
 
         try {
-            user.setProfilePicture(rs.getString("profile_picture"));
+            user.setHasProfilePicture(rs.getInt("has_avatar") == 1);
         } catch (SQLException ignored) {
             // Field may not be present in legacy queries
         }
+        user.setProfilePicture(null);
 
         return user;
     }
 
     @Override
     public Optional<User> findById(Integer id) {
-        String sql = "SELECT * FROM users WHERE user_id = ?";
+        String sql = BASE_USER_SELECT + " WHERE user_id = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
@@ -62,7 +66,7 @@ public class UserDAOImpl implements UserDAO {
 
     @Override
     public Optional<User> findByEmail(String email) {
-        String sql = "SELECT * FROM users WHERE email = ?";
+        String sql = BASE_USER_SELECT + " WHERE email = ?";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, email != null ? email.trim().toLowerCase() : "");
@@ -80,7 +84,7 @@ public class UserDAOImpl implements UserDAO {
     @Override
     public List<User> findAll() {
         List<User> list = new ArrayList<>();
-        String sql = "SELECT * FROM users ORDER BY created_at DESC";
+        String sql = BASE_USER_SELECT + " ORDER BY created_at DESC";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
@@ -96,7 +100,7 @@ public class UserDAOImpl implements UserDAO {
     @Override
     public List<User> findByRole(Role role) {
         List<User> list = new ArrayList<>();
-        String sql = "SELECT * FROM users WHERE role = ? ORDER BY full_name ASC";
+        String sql = BASE_USER_SELECT + " WHERE role = ? ORDER BY full_name ASC";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, role != null ? role.name() : Role.TEAM_MEMBER.name());
@@ -114,7 +118,7 @@ public class UserDAOImpl implements UserDAO {
     @Override
     public List<User> searchUsers(String query, Role role) {
         List<User> list = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT * FROM users WHERE 1=1 ");
+        StringBuilder sql = new StringBuilder(BASE_USER_SELECT).append(" WHERE 1=1 ");
         List<Object> params = new ArrayList<>();
 
         if (query != null && !query.trim().isEmpty()) {
@@ -213,6 +217,26 @@ public class UserDAOImpl implements UserDAO {
         } catch (SQLException e) {
             throw new DatabaseOperationException("Failed to update profile picture for user: " + userId, e);
         }
+    }
+
+    @Override
+    public Optional<String> findProfilePictureByUserId(int userId) {
+        String sql = "SELECT profile_picture FROM users WHERE user_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    String pic = rs.getString("profile_picture");
+                    if (pic != null && !pic.trim().isEmpty()) {
+                        return Optional.of(pic.trim());
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            throw new DatabaseOperationException("Failed to find profile picture for user: " + userId, e);
+        }
+        return Optional.empty();
     }
 
     @Override
