@@ -251,6 +251,27 @@ public class TaskServletAuthorizationTest {
     }
 
     @Test
+    @DisplayName("Verify PM updating status of task in foreign project via form POST returns 403")
+    public void testPMUpdatingForeignTaskStatusReturns403() throws ServletException, IOException, AppException {
+        when(request.getRequestURI()).thenReturn("/protrack/manager/tasks");
+        when(request.getParameter("action")).thenReturn("updateStatus");
+        when(request.getParameter("taskId")).thenReturn("100");
+        when(request.getParameter("status")).thenReturn("COMPLETED");
+
+        User pm = UserFactory.createUser(5, "PM NonOwner", "pm@protrack.com", "hash", Role.PROJECT_MANAGER, "ACTIVE");
+        when(session.getAttribute("currentUser")).thenReturn(pm);
+
+        doThrow(new com.protrack.exception.UnauthorizedAccessException("Access Denied: You can only update the status of tasks in projects you manage."))
+                .when(mockTaskService).updateTaskStatusWithRoleCheck(eq(100), eq(com.protrack.model.TaskStatus.COMPLETED), eq(pm));
+
+        taskServlet.doPost(request, response);
+
+        verify(response).setStatus(HttpServletResponse.SC_FORBIDDEN);
+        verify(request).setAttribute(eq("errorMessage"), contains("You can only update the status of tasks in projects you manage"));
+        verify(dispatcher).forward(request, response);
+    }
+
+    @Test
     @DisplayName("Verify logTime via form POST successfully invokes TaskService and redirects")
     public void testLogTimeViaFormPostRedirectsWithFlash() throws ServletException, IOException, AppException {
         when(request.getRequestURI()).thenReturn("/protrack/member/tasks");

@@ -152,6 +152,32 @@ public class TaskService {
 
     public void updateTask(int taskId, String title, String description, int projectId, Integer assignedTo,
                            TaskPriority priority, TaskStatus status, Date startDate, Date dueDate,
+                           Double estimatedHours, User actor) throws AppException {
+        if (actor == null) {
+            throw new com.protrack.exception.UnauthorizedAccessException("Authentication required.");
+        }
+        Task existing = getTaskById(taskId);
+        if (actor.getRole() == com.protrack.model.Role.TEAM_MEMBER) {
+            throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: Team members are not permitted to edit task definitions.");
+        } else if (actor.getRole() == com.protrack.model.Role.PROJECT_MANAGER) {
+            com.protrack.model.Project currentProj = projectDAO.findById(existing.getProjectId())
+                    .orElseThrow(() -> new AppException("Associated project not found."));
+            if (currentProj.getManagerId() != actor.getId()) {
+                throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: You can only edit tasks for projects assigned to you.");
+            }
+            com.protrack.model.Project targetProj = projectDAO.findById(projectId)
+                    .orElseThrow(() -> new AppException("Target project not found."));
+            if (targetProj.getManagerId() != actor.getId()) {
+                throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: You cannot move a task to a project you do not manage.");
+            }
+        } else if (actor.getRole() != com.protrack.model.Role.ADMIN) {
+            throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: Unauthorized role.");
+        }
+        updateTask(taskId, title, description, projectId, assignedTo, priority, status, startDate, dueDate, estimatedHours, actor.getId());
+    }
+
+    public void updateTask(int taskId, String title, String description, int projectId, Integer assignedTo,
+                           TaskPriority priority, TaskStatus status, Date startDate, Date dueDate,
                            Double estimatedHours, Integer actorUserId) throws AppException {
         Task existing = getTaskById(taskId);
 
@@ -205,6 +231,14 @@ public class TaskService {
             if (existing.getAssignedTo() == null || !existing.getAssignedTo().equals(actor.getId())) {
                 throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: You can only update the status of tasks assigned directly to you.");
             }
+        } else if (actor.getRole() == com.protrack.model.Role.PROJECT_MANAGER) {
+            com.protrack.model.Project proj = projectDAO.findById(existing.getProjectId())
+                    .orElseThrow(() -> new AppException("Associated project not found."));
+            if (proj.getManagerId() != actor.getId()) {
+                throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: You can only update the status of tasks in projects you manage.");
+            }
+        } else if (actor.getRole() != com.protrack.model.Role.ADMIN) {
+            throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: Unauthorized role.");
         }
         updateTaskStatus(taskId, newStatus, actor.getId());
     }
@@ -223,6 +257,25 @@ public class TaskService {
 
         activityDAO.log(actorUserId, "TASK_STATUS_UPDATE",
                 "Changed status of task \"" + existing.getTaskTitle() + "\" to " + newStatus.getLabel(), "TASK", taskId);
+    }
+
+    public void deleteTask(int taskId, User actor) throws AppException {
+        if (actor == null) {
+            throw new com.protrack.exception.UnauthorizedAccessException("Authentication required.");
+        }
+        Task existing = getTaskById(taskId);
+        if (actor.getRole() == com.protrack.model.Role.TEAM_MEMBER) {
+            throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: Team members are not permitted to delete tasks.");
+        } else if (actor.getRole() == com.protrack.model.Role.PROJECT_MANAGER) {
+            com.protrack.model.Project proj = projectDAO.findById(existing.getProjectId())
+                    .orElseThrow(() -> new AppException("Associated project not found."));
+            if (proj.getManagerId() != actor.getId()) {
+                throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: You can only delete tasks for projects assigned to you.");
+            }
+        } else if (actor.getRole() != com.protrack.model.Role.ADMIN) {
+            throw new com.protrack.exception.UnauthorizedAccessException("Access Denied: Unauthorized role.");
+        }
+        deleteTask(taskId, actor.getId());
     }
 
     public void deleteTask(int taskId, Integer actorUserId) throws AppException {
