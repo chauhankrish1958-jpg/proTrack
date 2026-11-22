@@ -116,7 +116,21 @@ public class ExportServlet extends HttpServlet {
             String projectIdParam = request.getParameter("projectId");
             if (projectIdParam != null && !projectIdParam.isEmpty()) {
                 try {
-                    int pId = Integer.parseInt(projectIdParam);
+                    int pId = Integer.parseInt(projectIdParam.trim());
+                    java.util.Optional<Project> projOpt = projectDAO.findById(pId);
+                    if (projOpt.isEmpty()) {
+                        response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                        request.setAttribute("errorMessage", "Project not found.");
+                        request.getRequestDispatcher("/WEB-INF/views/error/404.jsp").forward(request, response);
+                        return;
+                    }
+                    Project proj = projOpt.get();
+                    if (!isAdmin && proj.getManagerId() != currentUser.getId()) {
+                        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        request.setAttribute("errorMessage", "Access Denied: You can only export tasks for projects you manage.");
+                        request.getRequestDispatcher("/WEB-INF/views/error/403.jsp").forward(request, response);
+                        return;
+                    }
                     tasks = taskDAO.findByProjectId(pId);
                 } catch (NumberFormatException e) {
                     tasks = isAdmin ? taskDAO.findAll() : taskDAO.searchTasks(null, null, null, null, null, managerId);
