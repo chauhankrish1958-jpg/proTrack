@@ -25,6 +25,13 @@ public class ActivityService {
         return activityDAO.findRecent(limit);
     }
 
+    public List<ActivityLog> getRecentActivities(com.protrack.model.User actor, int limit, int offset) {
+        if (actor == null) {
+            return java.util.Collections.emptyList();
+        }
+        return activityDAO.findScoped(actor, limit, offset);
+    }
+
     public List<ActivityLog> getUserActivities(int userId, int limit) {
         return activityDAO.findByUserId(userId, limit);
     }

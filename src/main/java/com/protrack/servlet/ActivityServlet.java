@@ -17,13 +17,37 @@ import java.util.List;
 @WebServlet(name = "ActivityServlet", urlPatterns = {"/activity"})
 public class ActivityServlet extends HttpServlet {
 
-    private final ActivityService activityService = new ActivityService();
+    private final ActivityService activityService;
+
+    public ActivityServlet() {
+        this(new ActivityService());
+    }
+
+    public ActivityServlet(ActivityService activityService) {
+        this.activityService = activityService;
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
 
-        List<ActivityLog> activities = activityService.getRecentActivities(50);
+        jakarta.servlet.http.HttpSession session = request.getSession(false);
+        com.protrack.model.User currentUser = (session != null) ? (com.protrack.model.User) session.getAttribute("currentUser") : null;
+        if (currentUser == null) {
+            response.sendRedirect(request.getContextPath() + "/login");
+            return;
+        }
+
+        int limit = 50;
+        int offset = 0;
+        String offsetParam = request.getParameter("offset");
+        if (offsetParam != null && !offsetParam.trim().isEmpty()) {
+            try {
+                offset = Math.max(0, Integer.parseInt(offsetParam.trim()));
+            } catch (NumberFormatException ignored) {}
+        }
+
+        List<ActivityLog> activities = activityService.getRecentActivities(currentUser, limit, offset);
         request.setAttribute("activities", activities);
 
         request.getRequestDispatcher("/WEB-INF/views/activity.jsp").forward(request, response);

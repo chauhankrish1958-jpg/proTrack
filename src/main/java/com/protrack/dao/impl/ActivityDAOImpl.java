@@ -21,10 +21,77 @@ import java.util.Optional;
  */
 public class ActivityDAOImpl implements ActivityDAO {
 
+    protected Connection getConnection() throws SQLException {
+        return DBConnection.getConnection();
+    }
+
     private static final String BASE_SELECT =
             "SELECT l.*, u.full_name AS user_name, u.email AS user_email, u.role AS user_role " +
             "FROM activity_logs l " +
             "LEFT JOIN users u ON l.user_id = u.user_id ";
+
+    @Override
+    public List<ActivityLog> findScoped(com.protrack.model.User actor, int limit, int offset) {
+        if (actor == null) {
+            return new ArrayList<>();
+        }
+
+        int safeLimit = limit > 0 ? limit : 50;
+        int safeOffset = Math.max(0, offset);
+
+        StringBuilder sql = new StringBuilder(BASE_SELECT);
+        List<Object> params = new ArrayList<>();
+
+        if (actor.getRole() == Role.ADMIN) {
+            // ADMIN: all events
+            sql.append(" ORDER BY l.created_at DESC LIMIT ? OFFSET ?");
+            params.add(safeLimit);
+            params.add(safeOffset);
+        } else if (actor.getRole() == Role.PROJECT_MANAGER) {
+            // PROJECT_MANAGER: events on projects they manage (and tasks in those projects), plus their own events
+            sql.append(" WHERE l.user_id = ? ")
+               .append("    OR (l.entity_type = 'PROJECT' AND l.entity_id IN (SELECT p.project_id FROM projects p WHERE p.manager_id = ?)) ")
+               .append("    OR (l.entity_type = 'TASK' AND l.entity_id IN (SELECT t.task_id FROM tasks t JOIN projects p ON t.project_id = p.project_id WHERE p.manager_id = ?)) ")
+               .append(" ORDER BY l.created_at DESC LIMIT ? OFFSET ?");
+            params.add(actor.getId());
+            params.add(actor.getId());
+            params.add(actor.getId());
+            params.add(safeLimit);
+            params.add(safeOffset);
+        } else {
+            // TEAM_MEMBER: events on tasks assigned to them, projects they are a member of, plus their own events
+            sql.append(" WHERE l.user_id = ? ")
+               .append("    OR (l.entity_type = 'PROJECT' AND l.entity_id IN (SELECT pm.project_id FROM project_members pm WHERE pm.user_id = ?)) ")
+               .append("    OR (l.entity_type = 'TASK' AND l.entity_id IN (SELECT t.task_id FROM tasks t WHERE t.assigned_to = ?)) ")
+               .append(" ORDER BY l.created_at DESC LIMIT ? OFFSET ?");
+            params.add(actor.getId());
+            params.add(actor.getId());
+            params.add(actor.getId());
+            params.add(safeLimit);
+            params.add(safeOffset);
+        }
+
+        List<ActivityLog> list = new ArrayList<>();
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+            for (int i = 0; i < params.size(); i++) {
+                Object val = params.get(i);
+                if (val instanceof Integer) {
+                    ps.setInt(i + 1, (Integer) val);
+                } else {
+                    ps.setObject(i + 1, val);
+                }
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new DatabaseOperationException("Failed to fetch scoped activity logs", e);
+        }
+        return list;
+    }
 
     private ActivityLog mapRow(ResultSet rs) throws SQLException {
         ActivityLog log = new ActivityLog();

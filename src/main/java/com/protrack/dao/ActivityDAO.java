@@ -14,5 +14,7 @@ public interface ActivityDAO extends GenericDAO<ActivityLog, Integer> {
 
     List<ActivityLog> findByEntityType(String entityType, int entityId);
 
+    List<ActivityLog> findScoped(com.protrack.model.User actor, int limit, int offset);
+
     void log(Integer userId, String action, String details, String entityType, Integer entityId);
 }
