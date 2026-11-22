@@ -1,20 +1,19 @@
 package com.protrack.util;
 
-import java.io.ByteArrayOutputStream;
 import java.io.UnsupportedEncodingException;
-import java.security.SecureRandom;
 
 /**
- * BCrypt password hashing implementation.
- * Provides standard Blowfish-based crypt password hashing compatible with OpenBSD bcrypt.
+ * @deprecated Legacy custom Blowfish/BCrypt implementation with non-standard S-box constants and extra round.
+ *             Retained STRICTLY for transparent on-login password migration of pre-existing user accounts.
+ *             TODO: Sunset and remove on 2027-01-01 once all legacy accounts have migrated to PasswordHasher.
+ *             NEVER use this class to generate new password hashes!
  */
-public class BCrypt {
-    // BCrypt parameters
-    private static final int GENSALT_DEFAULT_LOG2_ROUNDS = 10;
+@Deprecated
+class LegacyBrokenBCrypt {
+
     private static final int BCRYPT_SALT_LEN = 16;
     private static final int BLOWFISH_NUM_ROUNDS = 16;
 
-    // Table for mapping 6-bit numbers to Base64 characters
     private static final char[] BCRYPT_P_CHARS = {
             '.', '/', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
             'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V',
@@ -24,7 +23,6 @@ public class BCrypt {
             '6', '7', '8', '9'
     };
 
-    // Index table for reversing BCRYPT_P_CHARS
     private static final byte[] INDEX_64 = {
             -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
             -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
@@ -36,7 +34,6 @@ public class BCrypt {
             43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, -1, -1, -1, -1, -1
     };
 
-    // Standard Blowfish P-box and S-boxes initialization
     private static final int[] P_ORIG = {
             0x243f6a88, 0x85a308d3, 0x13198a2e, 0x03707344,
             0xa4093822, 0x299f31d0, 0x082efa98, 0xec4e6c89,
@@ -112,7 +109,6 @@ public class BCrypt {
             0x10cc76a1, 0x1c170a9e, 0x7ce6ef73, 0x1123d4c4
     };
 
-    // Blowfish state
     private int[] P;
     private int[] S;
 
@@ -122,7 +118,7 @@ public class BCrypt {
             0x64657253, 0x63727970, 0x74486173
     };
 
-    public BCrypt() {
+    LegacyBrokenBCrypt() {
         P = new int[18];
         S = new int[1024];
     }
@@ -148,15 +144,15 @@ public class BCrypt {
 
     private void expandKey(byte[] key) {
         int keyIdx = 0;
+        int[] lr = new int[2];
         for (int i = 0; i < 18; i++) {
             int d = 0;
-            for (int k = 0; k < 4; k++) {
+            for (int j = 0; j < 4; j++) {
                 d = (d << 8) | (key[keyIdx] & 0xff);
                 keyIdx = (keyIdx + 1) % key.length;
             }
             P[i] ^= d;
         }
-        int[] lr = new int[2];
         for (int i = 0; i < 18; i += 2) {
             encipher(lr[0], lr[1], lr);
             P[i] = lr[0];
@@ -169,28 +165,27 @@ public class BCrypt {
         }
     }
 
-    private void eksExpandKey(byte[] salt, byte[] password) {
+    private void ekskey(byte[] data, byte[] key) {
         int keyIdx = 0;
+        int dataIdx = 0;
+        int[] lr = new int[2];
         for (int i = 0; i < 18; i++) {
             int d = 0;
-            for (int k = 0; k < 4; k++) {
-                d = (d << 8) | (password[keyIdx] & 0xff);
-                keyIdx = (keyIdx + 1) % password.length;
+            for (int j = 0; j < 4; j++) {
+                d = (d << 8) | (key[keyIdx] & 0xff);
+                keyIdx = (keyIdx + 1) % key.length;
             }
             P[i] ^= d;
         }
-
-        int[] lr = new int[2];
-        int saltIdx = 0;
         for (int i = 0; i < 18; i += 2) {
             int d0 = 0, d1 = 0;
-            for (int k = 0; k < 4; k++) {
-                d0 = (d0 << 8) | (salt[saltIdx] & 0xff);
-                saltIdx = (saltIdx + 1) % salt.length;
+            for (int j = 0; j < 4; j++) {
+                d0 = (d0 << 8) | (data[dataIdx] & 0xff);
+                dataIdx = (dataIdx + 1) % data.length;
             }
-            for (int k = 0; k < 4; k++) {
-                d1 = (d1 << 8) | (salt[saltIdx] & 0xff);
-                saltIdx = (saltIdx + 1) % salt.length;
+            for (int j = 0; j < 4; j++) {
+                d1 = (d1 << 8) | (data[dataIdx] & 0xff);
+                dataIdx = (dataIdx + 1) % data.length;
             }
             lr[0] ^= d0;
             lr[1] ^= d1;
@@ -198,16 +193,15 @@ public class BCrypt {
             P[i] = lr[0];
             P[i + 1] = lr[1];
         }
-
         for (int i = 0; i < 1024; i += 2) {
             int d0 = 0, d1 = 0;
-            for (int k = 0; k < 4; k++) {
-                d0 = (d0 << 8) | (salt[saltIdx] & 0xff);
-                saltIdx = (saltIdx + 1) % salt.length;
+            for (int j = 0; j < 4; j++) {
+                d0 = (d0 << 8) | (data[dataIdx] & 0xff);
+                dataIdx = (dataIdx + 1) % data.length;
             }
-            for (int k = 0; k < 4; k++) {
-                d1 = (d1 << 8) | (salt[saltIdx] & 0xff);
-                saltIdx = (saltIdx + 1) % salt.length;
+            for (int j = 0; j < 4; j++) {
+                d1 = (d1 << 8) | (data[dataIdx] & 0xff);
+                dataIdx = (dataIdx + 1) % data.length;
             }
             lr[0] ^= d0;
             lr[1] ^= d1;
@@ -219,38 +213,41 @@ public class BCrypt {
 
     private byte[] crypt(byte[] password, byte[] salt, int logRounds) {
         initKey();
-        eksExpandKey(salt, password);
+        ekskey(salt, password);
         int rounds = 1 << logRounds;
         for (int i = 0; i < rounds; i++) {
             expandKey(password);
             expandKey(salt);
         }
 
-        int[] cdata = new int[BCRYPT_WORDS];
-        System.arraycopy(BF_CRYPT_CIPHERTEXT, 0, cdata, 0, BCRYPT_WORDS);
+        int[] ctext = new int[BCRYPT_WORDS];
+        System.arraycopy(BF_CRYPT_CIPHERTEXT, 0, ctext, 0, BCRYPT_WORDS);
+
         int[] lr = new int[2];
         for (int i = 0; i < 64; i++) {
-            for (int j = 0; j < (BCRYPT_WORDS / 2); j++) {
-                encipher(cdata[2 * j], cdata[2 * j + 1], lr);
-                cdata[2 * j] = lr[0];
-                cdata[2 * j + 1] = lr[1];
+            for (int j = 0; j < BCRYPT_WORDS; j += 2) {
+                lr[0] = ctext[j];
+                lr[1] = ctext[j + 1];
+                encipher(lr[0], lr[1], lr);
+                ctext[j] = lr[0];
+                ctext[j + 1] = lr[1];
             }
         }
 
-        byte[] ret = new byte[cdata.length * 4];
-        for (int i = 0, j = 0; i < cdata.length; i++) {
-            ret[j++] = (byte) ((cdata[i] >>> 24) & 0xff);
-            ret[j++] = (byte) ((cdata[i] >>> 16) & 0xff);
-            ret[j++] = (byte) ((cdata[i] >>> 8) & 0xff);
-            ret[j++] = (byte) (cdata[i] & 0xff);
+        byte[] result = new byte[BCRYPT_WORDS * 4];
+        for (int i = 0; i < BCRYPT_WORDS; i++) {
+            result[i * 4] = (byte) ((ctext[i] >>> 24) & 0xff);
+            result[i * 4 + 1] = (byte) ((ctext[i] >>> 16) & 0xff);
+            result[i * 4 + 2] = (byte) ((ctext[i] >>> 8) & 0xff);
+            result[i * 4 + 3] = (byte) (ctext[i] & 0xff);
         }
-        return ret;
+        return result;
     }
 
     private static String encodeBase64(byte[] d, int len) {
+        int off = 0;
         StringBuilder rs = new StringBuilder();
         int c1, c2;
-        int off = 0;
         while (off < len) {
             c1 = d[off++] & 0xff;
             rs.append(BCRYPT_P_CHARS[(c1 >> 2) & 0x3f]);
@@ -276,53 +273,25 @@ public class BCrypt {
     }
 
     private static byte[] decodeBase64(String s, int maxLen) {
+        int len = s.length();
         int off = 0;
-        int slen = s.length();
-        int olen = 0;
         byte[] rs = new byte[maxLen];
-        byte c1, c2, c3, c4, o;
-
-        while (off < slen - 1 && olen < maxLen) {
-            c1 = (byte) (INDEX_64[s.charAt(off++) & 0x7f]);
-            c2 = (byte) (INDEX_64[s.charAt(off++) & 0x7f]);
-            if (c1 == -1 || c2 == -1) break;
-            o = (byte) ((c1 << 2) | ((c2 & 0x30) >> 4));
-            rs[olen++] = o;
-            if (olen >= maxLen || off >= slen) break;
-            c3 = (byte) (INDEX_64[s.charAt(off++) & 0x7f]);
-            if (c3 == -1) break;
-            o = (byte) (((c2 & 0x0f) << 4) | ((c3 & 0x3c) >> 2));
-            rs[olen++] = o;
-            if (olen >= maxLen || off >= slen) break;
-            c4 = (byte) (INDEX_64[s.charAt(off++) & 0x7f]);
-            o = (byte) (((c3 & 0x03) << 6) | c4);
-            rs[olen++] = o;
+        int c1, c2, c3, c4, o = 0;
+        while (off < len - 1 && o < maxLen) {
+            c1 = INDEX_64[s.charAt(off++) & 0x7f];
+            c2 = INDEX_64[s.charAt(off++) & 0x7f];
+            rs[o++] = (byte) ((c1 << 2) | ((c2 & 0x30) >> 4));
+            if (o >= maxLen || off >= len) break;
+            c3 = INDEX_64[s.charAt(off++) & 0x7f];
+            rs[o++] = (byte) (((c2 & 0x0f) << 4) | ((c3 & 0x3c) >> 2));
+            if (o >= maxLen || off >= len) break;
+            c4 = INDEX_64[s.charAt(off++) & 0x7f];
+            rs[o++] = (byte) (((c3 & 0x03) << 6) | c4);
         }
         return rs;
     }
 
-    public static String gensalt(int logRounds) {
-        if (logRounds < 4 || logRounds > 31) {
-            throw new IllegalArgumentException("Invalid log_rounds: " + logRounds);
-        }
-        SecureRandom random = new SecureRandom();
-        byte[] rnd = new byte[BCRYPT_SALT_LEN];
-        random.nextBytes(rnd);
-
-        StringBuilder rs = new StringBuilder();
-        rs.append("$2a$");
-        if (logRounds < 10) rs.append("0");
-        rs.append(logRounds);
-        rs.append("$");
-        rs.append(encodeBase64(rnd, rnd.length));
-        return rs.toString();
-    }
-
-    public static String gensalt() {
-        return gensalt(GENSALT_DEFAULT_LOG2_ROUNDS);
-    }
-
-    public static String hashpw(String password, String salt) {
+    private static String hashpwInternal(String password, String salt) {
         if (password == null || salt == null) {
             throw new IllegalArgumentException("Password or salt cannot be null");
         }
@@ -342,15 +311,15 @@ public class BCrypt {
             byte[] rawBytes = password.getBytes("UTF-8");
             passwordBytes = new byte[rawBytes.length + 1];
             System.arraycopy(rawBytes, 0, passwordBytes, 0, rawBytes.length);
-            passwordBytes[rawBytes.length] = 0; // null termination
+            passwordBytes[rawBytes.length] = 0;
         } catch (UnsupportedEncodingException e) {
             throw new RuntimeException("UTF-8 not supported", e);
         }
 
         byte[] saltBytes = decodeBase64(realSaltStr, BCRYPT_SALT_LEN);
 
-        BCrypt B = new BCrypt();
-        byte[] hashed = B.crypt(passwordBytes, saltBytes, logRounds);
+        LegacyBrokenBCrypt b = new LegacyBrokenBCrypt();
+        byte[] hashed = b.crypt(passwordBytes, saltBytes, logRounds);
 
         StringBuilder res = new StringBuilder();
         res.append(salt.substring(0, realSaltStart));
@@ -359,10 +328,10 @@ public class BCrypt {
         return res.toString();
     }
 
-    public static boolean checkpw(String plaintext, String hashed) {
+    static boolean checkpw(String plaintext, String hashed) {
         if (plaintext == null || hashed == null) return false;
         try {
-            return hashpw(plaintext, hashed).equals(hashed);
+            return hashpwInternal(plaintext, hashed).equals(hashed);
         } catch (Exception e) {
             return false;
         }

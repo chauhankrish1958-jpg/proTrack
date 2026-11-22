@@ -9,7 +9,7 @@ import com.protrack.exception.UserNotFoundException;
 import com.protrack.model.Role;
 import com.protrack.model.User;
 import com.protrack.model.UserFactory;
-import com.protrack.util.BCrypt;
+import com.protrack.util.PasswordHasher;
 import com.protrack.util.ValidationUtil;
 
 import java.util.List;
@@ -61,16 +61,14 @@ public class UserService {
         if (!ValidationUtil.isValidEmail(email)) {
             throw new AppException("Please provide a valid email address.");
         }
-        if (!ValidationUtil.isStrongPassword(password)) {
-            throw new AppException("Password must be at least 8 characters long.");
-        }
+        PasswordHasher.validatePassword(password);
         if (userDAO.emailExists(email.trim().toLowerCase(), null)) {
             throw new AppException("A user with this email address already exists.");
         }
 
         Role assignedRole = role != null ? role : Role.TEAM_MEMBER;
         String userStatus = ValidationUtil.isNotEmpty(status) ? status.toUpperCase() : "ACTIVE";
-        String hashedPassword = BCrypt.hashpw(password, BCrypt.gensalt(10));
+        String hashedPassword = PasswordHasher.hash(password);
 
         User user = UserFactory.createUser(0, trimmedName, email.trim().toLowerCase(), hashedPassword, assignedRole, userStatus);
         User saved = userDAO.save(user);

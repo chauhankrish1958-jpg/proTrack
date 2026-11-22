@@ -69,6 +69,13 @@
             <version>2.10.1</version>
         </dependency>
 
+        <!-- Maintained BCrypt password hashing library -->
+        <dependency>
+            <groupId>at.favre.lib</groupId>
+            <artifactId>bcrypt</artifactId>
+            <version>0.10.2</version>
+        </dependency>
+
         <!-- JUnit 5 for Unit and Integration Testing -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

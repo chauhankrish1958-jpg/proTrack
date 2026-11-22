@@ -12,7 +12,7 @@ import com.protrack.exception.UserNotFoundException;
 import com.protrack.model.Role;
 import com.protrack.model.User;
 import com.protrack.model.UserFactory;
-import com.protrack.util.BCrypt;
+import com.protrack.util.PasswordHasher;
 import com.protrack.util.ValidationUtil;
 
 import java.util.Optional;
@@ -40,6 +40,7 @@ public class AuthService {
 
     /**
      * Authenticates user with email and plaintext password.
+     * Performs automatic hash migration from legacy custom BCrypt to standard BCrypt (cost 12).
      */
     public User authenticate(String email, String password) throws AppException {
         if (!ValidationUtil.isNotEmpty(email) || !ValidationUtil.isNotEmpty(password)) {
@@ -57,8 +58,26 @@ public class AuthService {
             throw new AppException("Your account has been deactivated. Please contact an administrator.");
         }
 
-        if (!BCrypt.checkpw(password, user.getPassword())) {
+        // Verify password using standard PasswordHasher first
+        boolean matches = PasswordHasher.verify(password, user.getPassword());
+        boolean isLegacy = false;
+        if (!matches) {
+            // Transparent migration fallback: verify against legacy custom Blowfish/BCrypt
+            if (PasswordHasher.checkLegacy(password, user.getPassword())) {
+                matches = true;
+                isLegacy = true;
+            }
+        }
+
+        if (!matches) {
             throw new InvalidCredentialsException("Invalid email or password.");
+        }
+
+        // Upgrade legacy hash or outdated cost factor to modern standard BCrypt cost 12
+        if (isLegacy || PasswordHasher.needsRehash(user.getPassword())) {
+            String upgradedHash = PasswordHasher.hash(password);
+            userDAO.updatePassword(user.getId(), upgradedHash);
+            user.setPassword(upgradedHash);
         }
 
         // Record successful login
@@ -88,16 +107,14 @@ public class AuthService {
             throw new AppException("Please provide a valid email address.");
         }
 
-        if (!ValidationUtil.isStrongPassword(password)) {
-            throw new AppException("Password must be at least 8 characters long.");
-        }
+        PasswordHasher.validatePassword(password);
 
         if (userDAO.emailExists(email.trim().toLowerCase(), null)) {
             throw new AppException("An account with this email address already exists.");
         }
 
         Role assignedRole = Role.TEAM_MEMBER;
-        String hashedPassword = BCrypt.hashpw(password, BCrypt.gensalt(10));
+        String hashedPassword = PasswordHasher.hash(password);
 
         User user = UserFactory.createUser(0, trimmedName, email.trim().toLowerCase(), hashedPassword, assignedRole, "ACTIVE");
         User savedUser = userDAO.save(user);
@@ -114,9 +131,7 @@ public class AuthService {
             throw new AppException("Current and new passwords cannot be empty.");
         }
 
-        if (!ValidationUtil.isStrongPassword(newPassword)) {
-            throw new AppException("New password must be at least 8 characters long.");
-        }
+        PasswordHasher.validatePassword(newPassword);
 
         Optional<User> userOpt = userDAO.findById(userId);
         if (userOpt.isEmpty()) {
@@ -124,11 +139,15 @@ public class AuthService {
         }
 
         User user = userOpt.get();
-        if (!BCrypt.checkpw(currentPassword, user.getPassword())) {
+        boolean matches = PasswordHasher.verify(currentPassword, user.getPassword());
+        if (!matches && PasswordHasher.checkLegacy(currentPassword, user.getPassword())) {
+            matches = true;
+        }
+        if (!matches) {
             throw new InvalidCredentialsException("Current password does not match.");
         }
 
-        String hashedNewPassword = BCrypt.hashpw(newPassword, BCrypt.gensalt(10));
+        String hashedNewPassword = PasswordHasher.hash(newPassword);
         boolean success = userDAO.updatePassword(userId, hashedNewPassword);
         if (!success) {
             throw new AppException("Failed to update password.");

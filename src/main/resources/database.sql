@@ -178,15 +178,15 @@ CREATE TABLE `task_attachments` (
     INDEX `idx_att_created` (`uploaded_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Seed Data (BCrypt hashed passwords)
+-- Seed Data (BCrypt cost 12 hashed passwords generated via at.favre.lib:bcrypt / PasswordHasher)
 INSERT INTO `users` (`user_id`, `full_name`, `email`, `password`, `role`, `status`) VALUES
-(1, 'Administrator', 'admin@protrack.com', '$2a$10$dkSTgGWz/61knT01f29PqOUiiQE1htpJfrHqw/oNGYZNIaNh2b2IC', 'ADMIN', 'ACTIVE'),
-(2, 'Sarah Jenkins', 'sarah.pm@protrack.com', '$2a$10$it8pPyDxU4ZPt7TCx3NJkep1cj1QGTN.N4pJ2oVW6PTuOiLHrNSfC', 'PROJECT_MANAGER', 'ACTIVE'),
-(3, 'David Miller', 'david.pm@protrack.com', '$2a$10$it8pPyDxU4ZPt7TCx3NJkep1cj1QGTN.N4pJ2oVW6PTuOiLHrNSfC', 'PROJECT_MANAGER', 'ACTIVE'),
-(4, 'Alex Rivera', 'alex.dev@protrack.com', '$2a$10$5qAKugzgpIHjmYpII7mkzOcjQloAUYdFuXnIMZeBvFmRfB5TF5iKa', 'TEAM_MEMBER', 'ACTIVE'),
-(5, 'Emma Watson', 'emma.qa@protrack.com', '$2a$10$5qAKugzgpIHjmYpII7mkzOcjQloAUYdFuXnIMZeBvFmRfB5TF5iKa', 'TEAM_MEMBER', 'ACTIVE'),
-(6, 'Liam Chen', 'liam.design@protrack.com', '$2a$10$5qAKugzgpIHjmYpII7mkzOcjQloAUYdFuXnIMZeBvFmRfB5TF5iKa', 'TEAM_MEMBER', 'ACTIVE'),
-(7, 'Sophia Martinez', 'sophia.dev@protrack.com', '$2a$10$5qAKugzgpIHjmYpII7mkzOcjQloAUYdFuXnIMZeBvFmRfB5TF5iKa', 'TEAM_MEMBER', 'ACTIVE');
+(1, 'Administrator', 'admin@protrack.com', '$2a$12$MsQU/dB1CjArgXxhM0BzgOA84kqbPHzPIBqSwjZdIDzM8C1W/uFBy', 'ADMIN', 'ACTIVE'),
+(2, 'Sarah Jenkins', 'sarah.pm@protrack.com', '$2a$12$GX.qvvspEmolGAgz4TCqP.qv25dYVmdnbR6iARGjhe1gTinZ6dfRC', 'PROJECT_MANAGER', 'ACTIVE'),
+(3, 'David Miller', 'david.pm@protrack.com', '$2a$12$GX.qvvspEmolGAgz4TCqP.qv25dYVmdnbR6iARGjhe1gTinZ6dfRC', 'PROJECT_MANAGER', 'ACTIVE'),
+(4, 'Alex Rivera', 'alex.dev@protrack.com', '$2a$12$7pGEgIj65ZSol8EKQlkdpecQgnV/RXwqJlCXCfLyCKXZi7a00Xp5u', 'TEAM_MEMBER', 'ACTIVE'),
+(5, 'Emma Watson', 'emma.qa@protrack.com', '$2a$12$7pGEgIj65ZSol8EKQlkdpecQgnV/RXwqJlCXCfLyCKXZi7a00Xp5u', 'TEAM_MEMBER', 'ACTIVE'),
+(6, 'Liam Chen', 'liam.design@protrack.com', '$2a$12$7pGEgIj65ZSol8EKQlkdpecQgnV/RXwqJlCXCfLyCKXZi7a00Xp5u', 'TEAM_MEMBER', 'ACTIVE'),
+(7, 'Sophia Martinez', 'sophia.dev@protrack.com', '$2a$12$7pGEgIj65ZSol8EKQlkdpecQgnV/RXwqJlCXCfLyCKXZi7a00Xp5u', 'TEAM_MEMBER', 'ACTIVE');
 
 -- Projects
 INSERT INTO `projects` (`project_id`, `title`, `description`, `start_date`, `end_date`, `manager_id`, `status`) VALUES

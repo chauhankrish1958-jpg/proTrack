@@ -10,8 +10,8 @@ import com.protrack.model.TaskStatus;
 import com.protrack.model.TeamMember;
 import com.protrack.model.User;
 import com.protrack.model.UserFactory;
-import com.protrack.util.BCrypt;
 import com.protrack.util.DateUtil;
+import com.protrack.util.PasswordHasher;
 import com.protrack.util.ValidationUtil;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,13 +27,12 @@ public class ProTrackUnitTest {
     @DisplayName("Verify BCrypt password hashing and authentication check")
     public void testBCrypt() {
         String password = "adminSecretPassword123";
-        String salt = BCrypt.gensalt(10);
-        String hashed = BCrypt.hashpw(password, salt);
+        String hashed = PasswordHasher.hash(password);
 
         assertNotNull(hashed);
-        assertTrue(hashed.startsWith("$2a$10$"));
-        assertTrue(BCrypt.checkpw(password, hashed));
-        assertFalse(BCrypt.checkpw("wrongPassword", hashed));
+        assertTrue(hashed.startsWith("$2a$12$") || hashed.startsWith("$2b$12$"));
+        assertTrue(PasswordHasher.verify(password, hashed));
+        assertFalse(PasswordHasher.verify("wrongPassword", hashed));
     }
 
     @Test

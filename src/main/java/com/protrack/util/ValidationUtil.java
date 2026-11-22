@@ -17,8 +17,8 @@ public class ValidationUtil {
     }
 
     public static boolean isStrongPassword(String password) {
-        if (password == null) return false;
-        return password.trim().length() >= 8;
+        if (password == null || password.length() < 8) return false;
+        return password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= PasswordHasher.MAX_PASSWORD_BYTES;
     }
 
     public static boolean isNotEmpty(String value) {
