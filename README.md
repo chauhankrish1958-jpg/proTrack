@@ -24,13 +24,13 @@
 
 ## 1. Project Overview & Key Objectives
 
-**ProTrack** is a modern, fully functional, multi-tenant web application engineered to solve end-to-end project collaboration, milestone tracking, and task governance. It strictly avoids high-level "magic" frameworks like Spring Boot or Hibernate to demonstrate fundamental mastery of **Core Java**, **Jakarta Servlet API**, **JDBC database integration**, and **JSP presentation technology**.
+**ProTrack** is a modern, fully functional web application engineered to solve end-to-end project collaboration, milestone tracking, and task governance. It strictly avoids high-level "magic" frameworks like Spring Boot or Hibernate to demonstrate fundamental mastery of **Core Java**, **Jakarta Servlet API**, **JDBC database integration**, and **JSP presentation technology**.
 
 ### Core Objectives:
 1. **Administrative Governance:** System administrators provision users, manage all company projects, configure global preferences, and analyze company-wide performance metrics.
 2. **Project Manager Supervision:** Project managers plan initiatives, define sprint milestones, allocate tasks to team members with priorities and deadlines, and monitor real-time completion percentages.
 3. **Team Member Execution:** Developers, designers, and QA engineers view assigned work items, update task progression states (TODO &rarr; IN PROGRESS &rarr; REVIEW &rarr; COMPLETED), track upcoming deadlines, and inspect assigned projects.
-4. **Security & Authorization:** Strict role-based URL guards prevent privilege escalation or URL tampering via Servlet Filters.
+4. **Security & Authorization:** Strict role-based URL guards prevent privilege escalation or URL tampering via Servlet Filters and in-servlet defense-in-depth checks.
 
 ---
 
@@ -40,14 +40,14 @@
 | :--- | :--- | :--- |
 | **Language** | Java | Java SE 17 (LTS) / Java 21 compatible |
 | **Web Server / Servlet Container** | Apache Tomcat | Version 10.1+ (Jakarta EE 10 / Servlet 6.0) |
-| **Database** | MySQL | MySQL 8.0+ (Strict fail-fast requirement, zero H2 fallback) |
+| **Database** | MySQL | MySQL 8.0+ (Strict fail-fast requirement, pure MySQL persistence) |
 | **Database Connectivity & Pooling** | JDBC & HikariCP | `mysql-connector-j` 8.3.0 with `HikariCP` 5.1.0 (`PreparedStatement`, ACID Transactions) |
 | **Presentation Tier** | JSP & JSTL | Jakarta Server Pages 3.1 & JSTL 3.0 (with XML output escaping) |
 | **Frontend Framework** | Bootstrap 5 | Bootstrap 5.3.3 & Bootstrap Icons 1.11.3 |
 | **Visual Analytics** | Chart.js | Chart.js 4.4.1 (Doughnut & Bar charts) |
-| **Password & Token Security** | BCrypt & SecureRandom | OpenBSD Blowfish password hashing & cryptographic CSRF tokens |
+| **Password & Token Security** | BCrypt & SecureRandom | Maintained `at.favre.lib:bcrypt` (Cost 12) & cryptographic CSRF tokens |
 | **Build & Packaging Tool** | Apache Maven | Maven 3.9+ (Produces standard `protrack.war`) |
-| **Automated Testing** | JUnit 5 & Mockito | 95 automated unit tests with mocked JDBC & services (JUnit Jupiter 5.10.2 + Mockito 5.11.0) |
+| **Automated Testing** | JUnit 5 & Mockito | 179 automated unit and integration tests (JUnit Jupiter 5.10.2 + Mockito 5.11.0) |
 
 ---
 
@@ -252,13 +252,14 @@ erDiagram
 | **Update Task Status (TODO &rarr; COMPLETED)** | :white_check_mark: Yes | :white_check_mark: Yes | :white_check_mark: Yes (**Own assigned tasks only** - ownership verified) |
 | **Task Time Logging & Estimates Tracking** | :white_check_mark: Yes (Full access, log time on any task, set estimates) | :white_check_mark: Yes (Scoped to managed projects, set estimates, progress bars) | :white_check_mark: Yes (**Own assigned tasks only** - log work hours & view progress bar) |
 | **Interactive Kanban Board & Drag-and-Drop** | :white_check_mark: Yes | :white_check_mark: Yes (Managed projects) | :white_check_mark: Yes (**Own assigned tasks only**) |
-| **Reporting & CSV / PDF Export (`/export`)** | :white_check_mark: Yes (Company-wide milestones & overdue tasks) | :white_check_mark: Yes (Managed projects & overdue tasks only) | :x: No (403 Forbidden - Filter & Servlet enforced) |
+| **Reporting & CSV / PDF Export (`/export`)** | :white_check_mark: Yes (Company-wide milestones & overdue tasks) | :white_check_mark: Yes (Owned managed projects & tasks only) | :x: No (403 Forbidden - Filter & Servlet enforced) |
 | **Self-Registration Role Assignment** | N/A (Admin only) | :x: Prevented | :white_check_mark: Yes (Forced strictly to `TEAM_MEMBER`) |
-| **Custom Profile Picture (Upload / Change / Delete)** | :white_check_mark: Yes | :white_check_mark: Yes | :white_check_mark: Yes (Clickable avatar modal, max 2MB) |
-| **Update Personal Profile & Password** | :white_check_mark: Yes | :white_check_mark: Yes | :white_check_mark: Yes (Minimum 8 chars) |
-| **View Audit Trail Activity Feed** | :white_check_mark: Yes | :white_check_mark: Yes | :white_check_mark: Yes |
+| **Custom Profile Picture (Upload / Change / Delete)** | :white_check_mark: Yes | :white_check_mark: Yes | :white_check_mark: Yes (Validated PNG/JPEG/WEBP &le; 200 KB or HTTPS URL &le; 500 chars via `/profile/avatar`) |
+| **Task Attachments (Upload / Download / Delete)** | :white_check_mark: Yes | :white_check_mark: Yes (Owned projects) | :white_check_mark: Yes (Assigned tasks; magic byte verified, stored outside web root) |
+| **Update Personal Profile & Password** | :white_check_mark: Yes | :white_check_mark: Yes | :white_check_mark: Yes (8 to 72 bytes, BCrypt cost 12) |
+| **View Audit Trail Activity Feed** | :white_check_mark: Yes (All system events) | :white_check_mark: Yes (Owned projects/tasks + own actions) | :white_check_mark: Yes (Assigned projects/tasks + own actions; credential events hidden) |
 
-> **Task Ownership & Reporting Enforcement:** Even though `TaskServlet` handles status updates and time logs, backend business logic (`TaskService.updateTaskStatusWithRoleCheck` and `TaskService.logTimeWithRoleCheck`) cryptographically checks if the logged-in user is an Admin, the Project Manager of the project, or the exact `assignedTo` user. Team members cannot tamper with, update, or log time on tasks belonging to other team members. Similarly, `ExportServlet` and `AuthenticationFilter` strictly restrict access so only Admins and Project Managers can export CSV milestone summaries and overdue audit reports (`403 Forbidden` for Team Members).
+> **Task Ownership & Reporting Enforcement:** Even though `TaskServlet` and `ExportServlet` handle status updates, time logs, and exports, backend service logic (`TaskService.updateTaskStatusWithRoleCheck`, `TaskService.logTimeWithRoleCheck`, `TaskService.updateTask`, and `ExportServlet`) verifies authorization in the service/servlet layer. Administrators are unrestricted; Project Managers are restricted to projects where `project.getManagerId() == actor.getId()`; Team Members can only inspect or modify tasks assigned directly to their `userId`. Self-registration always produces `TEAM_MEMBER` accounts, and role assignment is exclusively an Administrator function via `UserService.createUser`. Activity feed visibility is scoped strictly at the SQL level in `ActivityDAOImpl`.
 
 ---
 
@@ -394,17 +395,34 @@ erDiagram
    ```
    *(Or copy-paste the entire contents of `src/main/resources/database.sql` into MySQL Workbench and execute).*
 
-### Step 2: Configure Database Credentials
-Edit `src/main/resources/db.properties` to match your local MySQL configuration:
+### Step 2: Configure Environment & Database Credentials
+ProTrack reads its database configuration from environment variables or `src/main/resources/db.properties` (see `db.properties.example`). Environment variables take precedence over properties files.
+
+#### Recommended: Configure via Environment Variables
+Set the following environment variables in your deployment environment or shell:
+```bash
+export DB_URL="jdbc:mysql://localhost:3306/project_management_db?useSSL=true&requireSSL=false&serverTimezone=UTC&characterEncoding=UTF-8"
+export DB_USER="your_mysql_username"
+export DB_PASSWORD="your_mysql_password"
+
+# Optional: Custom attachment upload storage directory (defaults to ${user.home}/protrack-uploads)
+export PROTRACK_UPLOAD_DIR="/var/protrack/uploads"
+
+# Optional: Enable Quick Demo Account chips on the login page (default: false)
+export PROTRACK_DEMO_MODE="false"
+```
+
+#### Alternative: Edit `db.properties`
+Copy `src/main/resources/db.properties.example` to `src/main/resources/db.properties` and set your credentials:
 ```properties
 db.driver=com.mysql.cj.jdbc.Driver
-db.url=jdbc:mysql://localhost:3306/project_management_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
-db.user=root
+db.url=jdbc:mysql://localhost:3306/project_management_db?useSSL=true&requireSSL=false&serverTimezone=UTC&characterEncoding=UTF-8
+db.user=your_mysql_username
 db.password=your_mysql_password
 ```
 
 > [!IMPORTANT]
-> The repository includes default credentials (`root/root`) for convenience during local evaluation. **You should update `db.user` and `db.password` to match your local MySQL account**, or provide them as environment variables (`DB_URL`, `DB_USER`, `DB_PASSWORD`) which automatically take precedence without modifying source files.
+> Never commit database passwords to version control. Production deployments must use environment variables (`DB_URL`, `DB_USER`, `DB_PASSWORD`) and disable demo mode (`PROTRACK_DEMO_MODE=false`). To enforce HTTPS-only session cookies in production, set system property `-Dprotrack.session.cookie.secure=true` or context parameter `protrack.session.cookie.secure=true` in `web.xml`.
 
 ### Step 3: Automated Database Verification (Optional)
 Run the built-in database initializer to test connectivity:
@@ -468,43 +486,62 @@ Execute the entire test suite using:
 ./mvnw test
 ```
 
-### Automated Test Suite Overview (95 Tests — 100% Passing):
+### Automated Test Suite Overview (179 Tests — 100% Passing):
 
 | Test Suite Class | Tests | Category | Key Assertions & Scenarios Verified |
 | :--- | :---: | :--- | :--- |
-| **`TaskTimeTrackingTest`** | 10 | Productivity & Time Tracking | • Task time progress percentage calculation (0%, 50%, >100%)<br>• Over-estimate detection and overtime hours calculation<br>• Remaining hours calculation before deadline<br>• Dynamic progress bar styling (`bg-primary`, `bg-warning` >= 85%, `bg-danger` overtime)<br>• Project aggregate estimated and logged hours calculation<br>• Team Member allowed to log time on assigned tasks<br>• Team Member blocked with `UnauthorizedAccessException` on unassigned tasks<br>• Project Manager allowed to log time on managed project tasks<br>• Project Manager blocked on other managers' projects<br>• Input validation rejecting negative or excessive (>24h) daily hours |
-| **`OverdueTaskScannerTest`** | 5 | Concurrency & Scheduler | • Thread-safe concurrent counter updates under `ReentrantLock`<br>• `ScheduledExecutorService` lifecycle management (start/stop)<br>• Overdue task scan execution via mock DAO<br>• Graceful database failure handling without crashing daemon thread<br>• Snapshot immutability across concurrent readers |
-| **`TaskServletAuthorizationTest`** | 10 | Servlet, Kanban & Security | • Project Manager blocked from cross-project task move (target project ownership check)<br>• Project Manager blocked from editing tasks in unmanaged projects<br>• Manager `/manager/tasks` scoped to manager's projects at DAO level<br>• Manager searching unowned `projectId` returns empty list<br>• Administrator sees all tasks across all projects<br>• Malformed date strings trigger descriptive format error<br>• AJAX Kanban drag-and-drop status update succeeds with valid CSRF token<br>• AJAX Kanban update denied when attempting unauthorized transition<br>• Standard form POST `logTime` records hours and redirects with flash message<br>• Asynchronous AJAX `logTime` returns JSON success response |
-| **`ProjectServletAuthorizationTest`** | 6 | Servlet & Ownership | • Project Manager viewing unmanaged project denied with HTTP 403 Forbidden (`403.jsp`)<br>• Project Manager viewing owned project succeeds (`manager/project-detail.jsp`)<br>• Administrator viewing any project workspace succeeds (`admin/project-detail.jsp`)<br>• Team Member viewing unassigned project denied with HTTP 403 Forbidden<br>• Team Member viewing assigned project succeeds and receives filtered list containing only their own tasks (`member/project-detail.jsp`)<br>• Malformed date strings trigger descriptive format error |
-| **`ExportServletTest`** | 5 | Servlet & Export Security | • Unauthenticated access to `/export` redirected to `/login`<br>• Team Member denied access with HTTP 403 Forbidden (Filter & Servlet enforced)<br>• Administrator exports company-wide project milestones CSV with UTF-8 BOM headers<br>• Project Manager export strictly scoped to managed projects and tasks<br>• Print/PDF format dispatching correctly forwards to executive printable report view |
-| **`ReportExportServiceTest`** | 3 | Service & Reporting | • RFC-4180 CSV generation with UTF-8 BOM (`\uFEFF`) for Microsoft Excel & Google Sheets compatibility<br>• Project Milestones CSV formatting with dynamic completion percentages<br>• Overdue tasks CSV formatting with real-time delinquency days calculation<br>• Escaping of double quotes, commas, and linebreaks |
-| **`LogoutServletTest`** | 4 | Servlet & CSRF | • GET /logout while logged in safely redirects to dashboard without invalidating session<br>• GET /logout while unauthenticated returns HTTP 405 Method Not Allowed<br>• POST /logout with valid CSRF token invalidates session and redirects to /login<br>• POST /logout with missing or invalid CSRF token returns HTTP 403 Forbidden |
-| **`LoginAttemptTrackerTest`** | 5 | Security & Rate Limiting | • Brand new email/IP combination is not locked<br>• 1 to 4 failed login attempts do not trigger lockout<br>• Exactly 5 failed attempts locks target key for 5 minutes<br>• Successful login immediately resets failed attempt counter<br>• Lock tracking is strictly isolated per email + IP combination |
-| **`UserServiceProtectionTest`** | 12 | Service & RBAC Defense | • Administrator cannot change their own role away from `ADMIN`<br>• Administrator cannot deactivate their own account status<br>• Cannot demote the last remaining active administrator<br>• Cannot deactivate the last remaining active administrator<br>• Cannot delete the last remaining active administrator<br>• User self-deletion strictly rejected with clear error message<br>• Demoting an administrator succeeds when multiple active administrators exist<br>• `changeUserRole` promotes Team Member to Project Manager and Administrator<br>• `changeUserRole` rejects Administrator self-demotion<br>• `changeUserRole` rejects demoting last active Administrator<br>• `changeUserRole` allows demoting Administrator when multiple active Administrators exist<br>• `changeUserRole` rejects null role |
-| **`TaskAuthorizationTest`** | 9 | Service & Assignee Security | • Team members can update status on tasks assigned directly to their `userId`<br>• Team members denied with `UnauthorizedAccessException` when attempting to alter unassigned tasks<br>• Team members denied when attempting to alter other team members' tasks<br>• Administrators can update status of any task across all projects<br>• Assignee validation: non-existent user rejected<br>• Assignee validation: inactive user rejected<br>• Assignee validation: user without `Role.TEAM_MEMBER` rejected<br>• Assignee validation: user not assigned to the task's project rejected<br>• Assignee validation: valid active project member succeeds |
-| **`SecurityRBACAndAuthTest`** | 9 | Security & Filters | • Unauthenticated requests safely redirected to `/login`<br>• Semicolon matrix parameter auth bypass neutralized (`/manager/tasks;x=.css` denied)<br>• RBAC role mismatch returns HTTP 403 Forbidden<br>• Static asset whitelist (`/assets/*`) bypasses auth without risk<br>• Missing CSRF token on POST yields HTTP 403<br>• Invalid CSRF token on POST yields HTTP 403<br>• Valid session CSRF token on POST passes filter successfully<br>• Stale session: deactivated user in DB has session invalidated and redirected to `/login`<br>• Stale session: role update in DB dynamically refreshes session role and updates RBAC enforcement |
-| **`RegistrationSecurityTest`** | 5 | Service & Validation | • Passwords shorter than 8 characters strictly rejected<br>• Raw special characters (e.g. & in 'R&D') preserved cleanly in storage without premature entity encoding<br>• Account role selection verified for `TEAM_MEMBER`, `PROJECT_MANAGER`, and `ADMIN`<br>• Duplicate email registrations rejected with `AppException`<br>• Registration policy check rejects signups when registration is disabled in settings |
-| **`XSSSanitizationTest`** | 4 | Security Utilities | • JSP output escaping (`escapeXml`) neutralizes dangerous `<script>` and `javascript:` payloads<br>• Neutralizes HTML attribute breakout attacks (`"><img src=x onerror=...`)<br>• Converts `&`, `<`, `>`, `"`, `'` to safe XML entities once without double-escaping real-world names (e.g. `R&D Team` renders cleanly)<br>• Gracefully handles `null` and empty string inputs |
-| **`ProTrackUnitTest`** | 6 | Core Unit Tests | • BCrypt salt generation and password verification<br>• Rejection of passwords with insufficient length (< 8 chars)<br>• Email format regex validation<br>• Date calculations and overdue detection<br>• TaskStatus and Priority enum display mappings<br>• Polymorphic role capability checks on concrete `User` subtypes |
-| **`ProjectDAORollbackTest`** | 2 | Unit Test with Mocked JDBC | • Atomic rollback on batch failure: verifies `conn.rollback()` is invoked, auto-commit is restored, and `DatabaseOperationException` is thrown using mocked JDBC connection<br>• Clean commit on valid project and member batch insertion |
+| **`TaskTimeTrackingTest`** | 10 | Productivity & Time Tracking | Task progress %, overtime, warning progress bar styling, RBAC time logging per role |
+| **`OverdueTaskScannerTest`** | 5 | Concurrency & Scheduler | Thread-safe concurrent counter updates under `ReentrantLock`, `countOverdueTasks` query |
+| **`TaskServletAuthorizationTest`** | 11 | Servlet & Security | PM task update/status/move restrictions, AJAX JSON responses via Gson, 403 on foreign project |
+| **`ProjectServletAuthorizationTest`** | 6 | Servlet & Ownership | PM viewing unmanaged project denied with HTTP 403, TM task list scoping to own tasks |
+| **`ExportServletTest`** | 8 | Servlet & Export Security | PM task export restricted to owned projects (403 on foreign), Admin unrestricted |
+| **`ReportExportServiceTest`** | 4 | Service & CSV Security | RFC-4180 CSV generation, formula injection neutralization for `=, +, -, @, \t, \r` |
+| **`LogoutServletTest`** | 4 | Servlet & CSRF | GET /logout redirects safely, POST /logout requires CSRF token |
+| **`LoginAttemptTrackerTest`** | 9 | Security & Rate Limiting | 15-minute sliding window decay, independent email and IP tracking, bounded cache eviction |
+| **`UserServiceProtectionTest`** | 12 | Service & RBAC Defense | Self-demotion / self-deactivation rejection, last admin protection, role assignment rules |
+| **`TaskAuthorizationTest`** | 9 | Service & Assignee Security | TM task update ownership, assignee validation (active, team member, project member) |
+| **`SecurityRBACAndAuthTest`** | 9 | Security & Filters | Role URL protection, matrix parameter bypass defense, CSRF token validation, stale session eviction |
+| **`SecurityHeadersFilterTest`** | 3 | Security Headers | `nosniff`, `DENY`, `strict-origin-when-cross-origin`, `Permissions-Policy`, strict CSP |
+| **`RegistrationSecurityTest`** | 6 | Service & Validation | Public self-registration ALWAYS creates `TEAM_MEMBER`, ignores role params, 8-72 char passwords |
+| **`RegisterServletTest`** | 2 | Servlet & Registration | RegisterServlet ignores client role parameters and registers user as `TEAM_MEMBER` |
+| **`ProfilePictureValidationTest`** | 12 | Service & Profile Security | Rejects SVG, JS, HTML, and HTTP URLs; validates PNG/JPEG/WEBP magic bytes &le; 200 KB; HTTPS &le; 500 chars |
+| **`ProfileAvatarServletTest`** | 3 | Servlet & Avatar Endpoint | Unauthenticated access redirected, authenticated avatar served with `nosniff` and `Cache-Control: private` |
+| **`AttachmentServiceTest`** | 13 | Service & File Security | Path traversal rejection, outside web root storage, magic-byte checking (PNG/JPG/GIF/PDF/ZIP/DOCX/XLSX), SVG rejection |
+| **`AttachmentServletTest`** | 2 | Servlet & File Security | Download attachment with RFC 6266 filename header, nosniff, orphan file cleanup on DB failure |
+| **`AuthServiceMigrationTest`** | 5 | Authentication & Migration | Maintained BCrypt vectors pass, on-login transparent re-hash from legacy broken hashes |
+| **`AuthServiceLoginSecurityTest`** | 3 | Authentication & Timing | Timing equality via dummy hash check on non-existent users, deactivated account check after password verification |
+| **`LoginServletSecurityTest`** | 1 | Servlet & Session Security | Clears password field on session User copy to prevent password hash leakage |
+| **`ActivityServletScopingTest`** | 4 | Servlet & Audit Scoping | Scopes activity audit feed by role (ADMIN: all; PM: owned projects/tasks; TM: own actions) |
+| **`ActivityDAOScopingTest`** | 3 | DAO & Audit Scoping | SQL-level event filtering per role with pagination parameters |
+| **`CorrectnessAndHardeningTest`** | 5 | Service & Input Validation | Rejects NaN/Infinity and hours < 0.25 in task service, validates settings lengths, strict role parsing |
+| **`ServletAdminDefenseTest`** | 2 | Servlet & Defense in Depth | In-servlet ADMIN role check on `UserServlet` and `SettingsServlet` |
+| **`DatabaseInitializerTest`** | 3 | Database Utility | Failure reporting on failed statement, semicolon in string literal handling |
+| **`ProjectDAORollbackTest`** | 2 | JDBC & Transactions | Atomic transaction rollback on batch member insert failure |
+| **`SecurityHygieneAndConfigTest`** | 3 | View & Config Security | CDN Subresource Integrity (SRI) hashes, secure session cookie config, demo mode gating |
+| **`PasswordHasherTest`** | 5 | Crypto & Password Hashing | Standard test vectors, roundtrip hashing and verification, rejection of passwords > 72 bytes |
+| **`XSSSanitizationTest`** | 4 | Security Utilities | Contextual XML/HTML output escaping, attribute breakout defense, no double-escaping |
+| **`TaskServiceAuthorizationTest`**| 5 | Service & Ownership | PM delete and update ownership checks enforced in the service layer |
+| **`ProTrackUnitTest`** | 6 | Core Unit Tests | Polymorphic role capability checks, enum mappings, email regex validation |
 
 ```
 [INFO] Results:
-[INFO] Tests run: 95, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 179, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
 ### Functional Verification Matrix:
-- [x] **Authentication & Session Fixation:** Login with valid credentials invokes `request.changeSessionId()` and redirects to role-specific dashboard.
-- [x] **Stale Session Invalidation & Role Refresh:** `AuthenticationFilter` re-evaluates user status and role against the database (~30s cache); deactivations immediately invalidate sessions and demotions enforce new roles.
-- [x] **CSRF Protection:** Per-session cryptographic token required on state-changing authenticated POST forms.
-- [x] **URL Matrix Parameter Defense:** Semicolon path parameters (`/manager/tasks;x=.css`) stripped and blocked from filter bypass.
-- [x] **Project Ownership on View:** `ProjectServlet` verifies that Project Managers can only view projects they manage; unauthorized access returns HTTP 403 (`403.jsp`).
-- [x] **Team Member Read-Only Workspace:** Team members accessing `/member/projects?action=view` view their assigned project details, assigned team, and only their own tasks via `member/project-detail.jsp`; unassigned members receive HTTP 403.
-- [x] **Task Move Ownership Protection:** TaskServlet verifies ownership of both current and target projects on task updates, preventing Project Managers from moving tasks into projects they do not manage.
-- [x] **Manager Task Scope Filtering:** `TaskServlet` and `TaskDAO.searchTasks` restrict manager task listings to projects owned by that manager at the database query level.
-- [x] **Task Assignee Membership & Status Validation:** `TaskService` validates that assigned users exist, are `ACTIVE`, hold `Role.TEAM_MEMBER`, and are mapped to the task's project in `project_members`.
-- [x] **Administrator Protection:** Admin accounts cannot demote their own role or deactivate themselves; the last remaining active administrator cannot be demoted, deactivated, or deleted.
+- [x] **Public Registration Role Escalation Guard:** Public registration strictly produces `TEAM_MEMBER` accounts; client-supplied role parameters are ignored (`AuthService.registerPublicUser`).
+- [x] **Password Hashing & Migration:** Maintained Blowfish BCrypt (cost 12 via `at.favre.lib:bcrypt`) with automatic re-hash and update upon login for legacy hashes. Passwords validated up to 72 bytes.
+- [x] **Timing & Enumeration Defense:** Generic login errors on unknown emails with dummy BCrypt hashing to guarantee timing equality; account deactivation messages revealed only after correct password validation.
+- [x] **Rate Limiting & Memory Bounds:** 15-minute sliding window decay with 15-minute lockout; independent tracking for email and client IP; cache bounded to 5,000 entries.
+- [x] **Project Manager Scoping:** Service and servlet layer checks verify PM owns the project before updating task status, deleting tasks, updating tasks, or exporting project tasks.
+- [x] **Attachments Outside Web Root:** Files stored outside web root (`PROTRACK_UPLOAD_DIR`), path traversal normalized and validated, magic-byte inspection (PNG/JPG/GIF/PDF/ZIP/DOCX/XLSX), SVG disallowed, orphan cleanup on failure.
+- [x] **Profile Picture Handling:** Validation restricts uploads to valid PNG/JPEG/WEBP &le; 200 KB or HTTPS URLs &le; 500 chars; served via dedicated authenticated `/profile/avatar` endpoint with `nosniff`; excluded from session User object.
+- [x] **CSV Formula Injection Defense:** Neutralizes leading `=, +, -, @, \t, \r` with single-quote prefix in `ReportExportService`.
+- [x] **Security Headers & SRI:** `SecurityHeadersFilter` applies `nosniff`, `DENY`, `strict-origin-when-cross-origin`, `Permissions-Policy`, and strict CSP; CDN assets specify verified SHA-384 SRI digests.
+- [x] **Audit Feed SQL Scoping:** `ActivityDAO.findScoped` enforces role-based visibility at the SQL layer with pagination support.
+- [x] **Database & Environment Hygiene:** Credentials read from environment variables; default plain-text credentials removed; re-runnable `database.sql` with `DROP TABLE IF EXISTS task_attachments`; committed JARs deleted; Maven wrapper regenerated.
+- [x] **Input Validation & Strict Role Parsing:** Finite number validation for task hours; settings key/value length validation; `Role.fromStringStrict` prevents silent demotion in admin forms; SQL LIKE wildcards escaped.
 - [x] **Role Authorization:** Accessing `/admin/users` as a Team Member produces a 403 Forbidden page.
 - [x] **Role Escalation Prevention:** Public registration form forced strictly to `Role.TEAM_MEMBER`.
 - [x] **Password Security:** BCrypt Blowfish hashing with 8-character minimum policy verified; plain-text passwords are never stored.

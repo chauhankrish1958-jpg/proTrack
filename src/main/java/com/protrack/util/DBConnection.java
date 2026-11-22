@@ -48,17 +48,17 @@ public class DBConnection {
 
         jdbcUrl = System.getProperty("db.url", System.getProperty("DB_URL", System.getenv("DB_URL")));
         if (jdbcUrl == null || jdbcUrl.trim().isEmpty()) {
-            jdbcUrl = props.getProperty("db.url", "jdbc:mysql://localhost:3306/project_management_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8");
+            jdbcUrl = props.getProperty("db.url", "jdbc:mysql://localhost:3306/project_management_db?useSSL=true&requireSSL=false&serverTimezone=UTC&characterEncoding=UTF-8");
         }
 
         jdbcUser = System.getProperty("db.user", System.getProperty("DB_USER", System.getenv("DB_USER")));
         if (jdbcUser == null || jdbcUser.trim().isEmpty()) {
-            jdbcUser = props.getProperty("db.user", "root");
+            jdbcUser = props.getProperty("db.user");
         }
 
         jdbcPassword = System.getProperty("db.password", System.getProperty("DB_PASSWORD", System.getenv("DB_PASSWORD")));
         if (jdbcPassword == null) {
-            jdbcPassword = props.getProperty("db.password", "root");
+            jdbcPassword = props.getProperty("db.password");
         }
 
         try {
@@ -91,6 +91,10 @@ public class DBConnection {
 
         if (initializationError != null) {
             throw new SQLException(initializationError);
+        }
+
+        if (jdbcUser == null || jdbcUser.trim().isEmpty() || jdbcPassword == null) {
+            throw new SQLException("Database credentials missing. Please set environment variables DB_USER and DB_PASSWORD (or configure db.properties).");
         }
 
         if (dataSource == null || dataSource.isClosed()) {
