@@ -95,6 +95,7 @@ public class AttachmentServiceTest {
 
         assertFalse(AttachmentService.isAllowedExtension("malicious.jsp"));
         assertFalse(AttachmentService.isAllowedExtension("malicious.jspx"));
+        assertFalse(AttachmentService.isAllowedExtension("image.svg"));
         assertFalse(AttachmentService.isAllowedExtension("hack.sh"));
         assertFalse(AttachmentService.isAllowedExtension("virus.exe"));
         assertFalse(AttachmentService.isAllowedExtension("script.php"));
@@ -146,7 +147,7 @@ public class AttachmentServiceTest {
             return saved;
         });
 
-        byte[] content = "Hello attachment content".getBytes(StandardCharsets.UTF_8);
+        byte[] content = "%PDF-1.4\nHello attachment content".getBytes(StandardCharsets.UTF_8);
         ByteArrayInputStream input = new ByteArrayInputStream(content);
 
         TaskAttachment result = attachmentService.uploadAttachment(
@@ -163,7 +164,8 @@ public class AttachmentServiceTest {
         assertEquals(55, result.getId());
         assertEquals("project_spec.pdf", result.getFileName());
         assertEquals(content.length, result.getFileSize());
-        assertTrue(new File(result.getFilePath()).exists());
+        Path resolved = AttachmentService.resolveStoredFile(tempDir, result.getFilePath());
+        assertTrue(java.nio.file.Files.exists(resolved));
 
         verify(mockAttachmentDAO, times(1)).save(any(TaskAttachment.class));
         verify(mockActivityDAO, times(1)).log(eq(1), eq("TASK_ATTACHMENT_UPLOAD"), contains("project_spec.pdf"), eq("TASK"), eq(10));
@@ -250,5 +252,88 @@ public class AttachmentServiceTest {
         assertTrue(deleted);
         assertFalse(fileOnDisk.exists(), "File should be deleted from disk");
         verify(mockAttachmentDAO, times(1)).deleteById(77);
+    }
+
+    @Test
+    @DisplayName("Verify uploading file with mismatched magic bytes is rejected")
+    public void testMismatchedMagicBytesRejected() {
+        User admin = UserFactory.createUser(1, "Admin", "admin@protrack.com", "hash", Role.ADMIN, "ACTIVE");
+        Task task = createSampleTask(10, 100, 2);
+        when(mockTaskDAO.findById(10)).thenReturn(Optional.of(task));
+
+        // Fake PNG that contains plain text instead of 89 50 4E 47 0D 0A 1A 0A
+        byte[] fakeContent = "This is not a real PNG image!".getBytes(StandardCharsets.UTF_8);
+
+        AppException ex = assertThrows(AppException.class, () -> {
+            attachmentService.uploadAttachment(
+                    10,
+                    admin,
+                    "fake.png",
+                    "image/png",
+                    fakeContent.length,
+                    new ByteArrayInputStream(fakeContent),
+                    tempDir.toString()
+            );
+        });
+
+        assertTrue(ex.getMessage().toLowerCase().contains("signature") || ex.getMessage().toLowerCase().contains("content") || ex.getMessage().toLowerCase().contains("match"));
+    }
+
+    @Test
+    @DisplayName("Verify orphan file on disk is deleted if database save fails")
+    public void testOrphanCleanupOnDatabaseFailure() {
+        User admin = UserFactory.createUser(1, "Admin", "admin@protrack.com", "hash", Role.ADMIN, "ACTIVE");
+        Task task = createSampleTask(10, 100, 2);
+        when(mockTaskDAO.findById(10)).thenReturn(Optional.of(task));
+
+        // Valid PDF magic header
+        byte[] validPdf = "%PDF-1.5 fake pdf content".getBytes(StandardCharsets.UTF_8);
+
+        // Simulate database failure during save
+        when(mockAttachmentDAO.save(any())).thenThrow(new RuntimeException("DB Connection Dropped"));
+
+        assertThrows(AppException.class, () -> {
+            attachmentService.uploadAttachment(
+                    10,
+                    admin,
+                    "contract.pdf",
+                    "application/pdf",
+                    validPdf.length,
+                    new ByteArrayInputStream(validPdf),
+                    tempDir.toString()
+            );
+        });
+
+        // Verify no orphan files remain in tempDir
+        File[] files = tempDir.toFile().listFiles();
+        assertTrue(files == null || files.length == 0, "No orphan files should remain on disk when DB fails");
+    }
+
+    @Test
+    @DisplayName("Verify resolveStoredFile enforces base directory and rejects path traversal")
+    public void testTraversalNamesRejectedInResolveStoredFile() {
+        Path baseDir = tempDir.resolve("uploads");
+        assertThrows(AppException.class, () -> {
+            AttachmentService.resolveStoredFile(baseDir, "../../etc/passwd");
+        });
+        assertThrows(AppException.class, () -> {
+            AttachmentService.resolveStoredFile(baseDir, "..\\..\\windows\\system32\\cmd.exe");
+        });
+        assertThrows(AppException.class, () -> {
+            AttachmentService.resolveStoredFile(baseDir, "");
+        });
+        assertThrows(AppException.class, () -> {
+            AttachmentService.resolveStoredFile(baseDir, null);
+        });
+    }
+
+    @Test
+    @DisplayName("Verify resolveStoredFile resolves filename safely under base upload directory")
+    public void testStoredPathUnderBaseDir() throws AppException {
+        Path baseDir = tempDir.resolve("uploads");
+        Path resolved = AttachmentService.resolveStoredFile(baseDir, "task-10-12345-report.pdf");
+
+        assertTrue(resolved.startsWith(baseDir.normalize()));
+        assertEquals("task-10-12345-report.pdf", resolved.getFileName().toString());
     }
 }

@@ -233,12 +233,6 @@ INSERT INTO `task_time_logs` (`task_id`, `user_id`, `hours_logged`, `log_date`, 
 (6, 4, 15.00, '2026-02-18', 'Fallback PIN authentication flows'),
 (7, 6, 10.00, '2026-02-12', 'WCAG AAA contrast palette testing and tokens');
 
--- Task Attachments Seed Data
-INSERT INTO `task_attachments` (`task_id`, `user_id`, `file_name`, `file_path`, `file_size`, `content_type`) VALUES
-(1, 4, 'database-schema-v1.sql', 'uploads/attachments/task-1-schema.sql', 15360, 'text/plain'),
-(2, 4, 'stripe-webhook-spec.pdf', 'uploads/attachments/task-2-stripe-spec.pdf', 245760, 'application/pdf'),
-(3, 6, 'checkout-wireframe.png', 'uploads/attachments/task-3-wireframe.png', 524288, 'image/png'),
-(6, 4, 'biometric-flow-diagram.pdf', 'uploads/attachments/task-6-biometrics.pdf', 312000, 'application/pdf');
 
 -- Activity Logs
 INSERT INTO `activity_logs` (`user_id`, `action`, `details`, `entity_type`, `entity_id`, `created_at`) VALUES

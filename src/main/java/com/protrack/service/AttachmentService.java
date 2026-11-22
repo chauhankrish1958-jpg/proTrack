@@ -20,6 +20,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -38,15 +39,141 @@ public class AttachmentService {
     public static final long MAX_FILE_SIZE = 10 * 1024 * 1024L; // 10 MB
 
     private static final Set<String> ALLOWED_EXTENSIONS = new HashSet<>(Arrays.asList(
-            ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".svg",
+            ".pdf", ".png", ".jpg", ".jpeg", ".gif",
             ".txt", ".csv", ".sql", ".json", ".xml",
             ".doc", ".docx", ".xls", ".xlsx",
             ".zip", ".tar", ".gz"
     ));
 
     private static final Set<String> DANGEROUS_EXTENSIONS = new HashSet<>(Arrays.asList(
-            ".jsp", ".jspx", ".sh", ".bat", ".cmd", ".exe", ".war", ".class", ".jar", ".py", ".rb", ".php"
+            ".jsp", ".jspx", ".sh", ".bat", ".cmd", ".exe", ".war", ".class", ".jar", ".py", ".rb", ".php", ".svg"
     ));
+
+    /**
+     * Resolves the secure base upload directory outside the web root.
+     * Controlled by PROTRACK_UPLOAD_DIR env var or protrack.upload.dir system property,
+     * defaulting to ${user.home}/protrack-uploads.
+     * Fails fast if the directory cannot be initialized or is not writable.
+     */
+    public static Path getBaseUploadDir() {
+        String env = System.getenv("PROTRACK_UPLOAD_DIR");
+        String prop = System.getProperty("protrack.upload.dir");
+        String pathStr = (env != null && !env.trim().isEmpty()) ? env.trim() :
+                         ((prop != null && !prop.trim().isEmpty()) ? prop.trim() :
+                          System.getProperty("user.home") + File.separator + "protrack-uploads");
+        Path baseDir = Paths.get(pathStr).toAbsolutePath().normalize();
+        try {
+            if (!Files.exists(baseDir)) {
+                Files.createDirectories(baseDir);
+            }
+            if (!Files.isWritable(baseDir)) {
+                throw new IllegalStateException("ProTrack upload directory is not writable: " + baseDir);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to initialize ProTrack upload directory: " + baseDir, e);
+        }
+        return baseDir;
+    }
+
+    /**
+     * Resolves and validates a stored file path against path traversal.
+     * Guaranteed to resolve within the base upload directory.
+     * Handles legacy database records that stored absolute paths transparently.
+     */
+    public static Path resolveStoredFile(Path baseDir, String storedFileName) throws AppException {
+        if (storedFileName == null || storedFileName.trim().isEmpty()) {
+            throw new AppException("Invalid attachment file path.");
+        }
+        Path normalizedBase = baseDir.toAbsolutePath().normalize();
+        String normalizedSeparators = storedFileName.replace('\\', '/');
+        Path rawPath = Paths.get(normalizedSeparators);
+
+        Path resolved = rawPath.isAbsolute() ? rawPath.normalize() : normalizedBase.resolve(rawPath).normalize();
+        if (!resolved.startsWith(normalizedBase)) {
+            throw new AppException("Path traversal detected in attachment path: " + storedFileName);
+        }
+        return resolved;
+    }
+
+    /**
+     * Validates magic bytes for binary file types (PNG, JPG, GIF, PDF, ZIP, DOCX, XLSX).
+     */
+    public static void validateMagicBytes(String fileName, byte[] headerBytes) throws AppException {
+        if (fileName == null || headerBytes == null) {
+            throw new AppException("Invalid file data for content verification.");
+        }
+        String lower = fileName.toLowerCase();
+        if (lower.endsWith(".png")) {
+            if (headerBytes.length < 8 ||
+                (headerBytes[0] & 0xFF) != 0x89 ||
+                (headerBytes[1] & 0xFF) != 0x50 ||
+                (headerBytes[2] & 0xFF) != 0x4E ||
+                (headerBytes[3] & 0xFF) != 0x47 ||
+                (headerBytes[4] & 0xFF) != 0x0D ||
+                (headerBytes[5] & 0xFF) != 0x0A ||
+                (headerBytes[6] & 0xFF) != 0x1A ||
+                (headerBytes[7] & 0xFF) != 0x0A) {
+                throw new AppException("File content does not match .png signature.");
+            }
+        } else if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+            if (headerBytes.length < 3 ||
+                (headerBytes[0] & 0xFF) != 0xFF ||
+                (headerBytes[1] & 0xFF) != 0xD8 ||
+                (headerBytes[2] & 0xFF) != 0xFF) {
+                throw new AppException("File content does not match .jpg/.jpeg signature.");
+            }
+        } else if (lower.endsWith(".gif")) {
+            if (headerBytes.length < 6) {
+                throw new AppException("File content does not match .gif signature.");
+            }
+            String sig = new String(headerBytes, 0, 6, StandardCharsets.US_ASCII);
+            if (!"GIF87a".equals(sig) && !"GIF89a".equals(sig)) {
+                throw new AppException("File content does not match .gif signature.");
+            }
+        } else if (lower.endsWith(".pdf")) {
+            if (headerBytes.length < 4 ||
+                (headerBytes[0] & 0xFF) != 0x25 ||
+                (headerBytes[1] & 0xFF) != 0x50 ||
+                (headerBytes[2] & 0xFF) != 0x44 ||
+                (headerBytes[3] & 0xFF) != 0x46) {
+                throw new AppException("File content does not match .pdf signature.");
+            }
+        } else if (lower.endsWith(".zip") || lower.endsWith(".docx") || lower.endsWith(".xlsx")) {
+            if (headerBytes.length < 4 ||
+                (headerBytes[0] & 0xFF) != 0x50 ||
+                (headerBytes[1] & 0xFF) != 0x4B ||
+                !((headerBytes[2] & 0xFF) == 0x03 && (headerBytes[3] & 0xFF) == 0x04 ||
+                  (headerBytes[2] & 0xFF) == 0x05 && (headerBytes[3] & 0xFF) == 0x06 ||
+                  (headerBytes[2] & 0xFF) == 0x07 && (headerBytes[3] & 0xFF) == 0x08)) {
+                throw new AppException("File content does not match archive / document signature.");
+            }
+        }
+    }
+
+    /**
+     * Derives safe content-type strictly from server-side extension allowlist.
+     */
+    public static String getSafeContentType(String fileName) {
+        if (fileName == null) return "application/octet-stream";
+        String lower = fileName.toLowerCase();
+        if (lower.endsWith(".pdf")) return "application/pdf";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".txt")) return "text/plain; charset=UTF-8";
+        if (lower.endsWith(".csv")) return "text/csv; charset=UTF-8";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".xml")) return "application/xml";
+        if (lower.endsWith(".sql")) return "text/plain; charset=UTF-8";
+        if (lower.endsWith(".doc")) return "application/msword";
+        if (lower.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        if (lower.endsWith(".xls")) return "application/vnd.ms-excel";
+        if (lower.endsWith(".xlsx")) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        if (lower.endsWith(".zip")) return "application/zip";
+        if (lower.endsWith(".tar")) return "application/x-tar";
+        if (lower.endsWith(".gz")) return "application/gzip";
+        return "application/octet-stream";
+    }
 
     private final AttachmentDAO attachmentDAO;
     private final TaskDAO taskDAO;
@@ -198,25 +325,52 @@ public class AttachmentService {
                                 UUID.randomUUID().toString().substring(0, 8) + "-" + sanitizedName;
         File targetFile = new File(dir, storageFileName);
 
-        try (OutputStream os = new FileOutputStream(targetFile)) {
-            byte[] buffer = new byte[8192];
-            int bytesRead;
-            while ((bytesRead = inputStream.read(buffer)) != -1) {
-                os.write(buffer, 0, bytesRead);
+        try {
+            java.io.BufferedInputStream bis = new java.io.BufferedInputStream(inputStream);
+            bis.mark(512);
+            byte[] header = new byte[512];
+            int read = bis.read(header);
+            validateMagicBytes(sanitizedName, read > 0 ? java.util.Arrays.copyOf(header, read) : new byte[0]);
+            bis.reset();
+
+            try (OutputStream os = new FileOutputStream(targetFile)) {
+                byte[] buffer = new byte[8192];
+                int bytesRead;
+                while ((bytesRead = bis.read(buffer)) != -1) {
+                    os.write(buffer, 0, bytesRead);
+                }
             }
+        } catch (AppException e) {
+            throw e;
         } catch (IOException e) {
-            throw new AppException("Failed to store file on disk: " + e.getMessage());
+            try {
+                Files.deleteIfExists(targetFile.toPath());
+            } catch (IOException ignored) {}
+            throw new AppException("Failed to store file on disk.");
         }
 
         TaskAttachment attachment = new TaskAttachment();
         attachment.setTaskId(taskId);
         attachment.setUserId(user.getId());
         attachment.setFileName(sanitizedName);
-        attachment.setFilePath(targetFile.getPath());
+        // Store only the generated file name in the DB, not an absolute path
+        attachment.setFilePath(storageFileName);
         attachment.setFileSize(fileSize);
-        attachment.setContentType(contentType != null ? contentType : "application/octet-stream");
+        attachment.setContentType(getSafeContentType(sanitizedName));
 
-        TaskAttachment saved = attachmentDAO.save(attachment);
+        TaskAttachment saved;
+        try {
+            saved = attachmentDAO.save(attachment);
+            if (saved == null) {
+                throw new AppException("Failed to save attachment metadata to database.");
+            }
+        } catch (Exception e) {
+            // On DB-save failure after writing the file, delete the orphan file
+            try {
+                Files.deleteIfExists(targetFile.toPath());
+            } catch (IOException ignored) {}
+            throw new AppException("Failed to save attachment metadata: " + e.getMessage());
+        }
         saved.setUploaderName(user.getFullName());
 
         activityDAO.log(user.getId(), "TASK_ATTACHMENT_UPLOAD",
@@ -276,10 +430,16 @@ public class AttachmentService {
         // Clean up file on disk if exists
         try {
             if (att.getFilePath() != null) {
-                Path path = Paths.get(att.getFilePath());
-                Files.deleteIfExists(path);
+                Path raw = Paths.get(att.getFilePath());
+                if (raw.isAbsolute()) {
+                    Files.deleteIfExists(raw);
+                } else {
+                    Path base = (storageDir != null && !storageDir.trim().isEmpty()) ? Paths.get(storageDir) : getBaseUploadDir();
+                    Path fileToDelete = resolveStoredFile(base, att.getFilePath());
+                    Files.deleteIfExists(fileToDelete);
+                }
             }
-        } catch (IOException ignored) {
+        } catch (Exception ignored) {
             // Ignored; DB deletion is already committed
         }
 

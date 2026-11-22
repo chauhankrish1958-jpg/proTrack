@@ -39,23 +39,19 @@ import java.util.List;
 )
 public class AttachmentServlet extends HttpServlet {
 
-    private final AttachmentService attachmentService = new AttachmentService();
+    private final AttachmentService attachmentService;
     private final Gson gson = new Gson();
 
+    public AttachmentServlet() {
+        this(new AttachmentService());
+    }
+
+    public AttachmentServlet(AttachmentService attachmentService) {
+        this.attachmentService = attachmentService;
+    }
+
     private String getStorageDirectory() {
-        String appPath = getServletContext().getRealPath("");
-        if (appPath != null) {
-            File webUploads = new File(appPath, "uploads/attachments");
-            if (!webUploads.exists()) {
-                webUploads.mkdirs();
-            }
-            return webUploads.getAbsolutePath();
-        }
-        File localUploads = new File("uploads/attachments");
-        if (!localUploads.exists()) {
-            localUploads.mkdirs();
-        }
-        return localUploads.getAbsolutePath();
+        return AttachmentService.getBaseUploadDir().toString();
     }
 
     @Override
@@ -131,33 +127,26 @@ public class AttachmentServlet extends HttpServlet {
 
         try {
             TaskAttachment att = attachmentService.getAttachmentById(attachmentId, currentUser);
-            File file = new File(att.getFilePath());
-
-            // Fallback search in storage directory if absolute path was moved
-            if (!file.exists()) {
-                File storageFallback = new File(getStorageDirectory(), file.getName());
-                if (storageFallback.exists()) {
-                    file = storageFallback;
-                } else {
-                    File localFallback = new File("uploads/attachments", file.getName());
-                    if (localFallback.exists()) {
-                        file = localFallback;
-                    }
-                }
-            }
+            java.nio.file.Path baseDir = AttachmentService.getBaseUploadDir();
+            java.nio.file.Path resolved = AttachmentService.resolveStoredFile(baseDir, att.getFilePath());
+            File file = resolved.toFile();
 
             if (!file.exists()) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND, "Attachment file is missing from server storage.");
                 return;
             }
 
-            String mimeType = att.getContentType() != null ? att.getContentType() : "application/octet-stream";
-            response.setContentType(mimeType);
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            String safeMime = AttachmentService.getSafeContentType(att.getFileName());
+            response.setContentType(safeMime);
             response.setContentLengthLong(file.length());
 
-            String encodedFileName = URLEncoder.encode(att.getFileName(), StandardCharsets.UTF_8).replace("+", "%20");
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + att.getFileName() + "\"; filename*=UTF-8''" + encodedFileName);
+            String cleanFileName = att.getFileName().replaceAll("[\"\\r\\n]", "").trim();
+            String encodedFileName = URLEncoder.encode(cleanFileName, StandardCharsets.UTF_8).replace("+", "%20");
+            response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + encodedFileName);
             response.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+            response.setHeader("Pragma", "no-cache");
+            response.setDateHeader("Expires", 0);
 
             try (FileInputStream in = new FileInputStream(file);
                  OutputStream out = response.getOutputStream()) {
