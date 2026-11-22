@@ -38,7 +38,7 @@ public class RegistrationSecurityTest {
     @DisplayName("Verify registration rejects passwords shorter than 8 characters")
     public void testPasswordMinimumLengthEnforced() {
         AppException ex = assertThrows(AppException.class, () -> {
-            authService.register("Valid Name", "valid@test.com", "1234567", Role.TEAM_MEMBER);
+            authService.registerPublicUser("Valid Name", "valid@test.com", "1234567");
         });
 
         assertTrue(ex.getMessage().contains("at least 8 characters"));
@@ -56,22 +56,22 @@ public class RegistrationSecurityTest {
         });
 
         // 1. Verify characters like & and quotes are not prematurely HTML escaped before storage
-        User saved = authService.register("R&D Engineer", "rnd@protrack.com", "securePass123", Role.TEAM_MEMBER);
+        User saved = authService.registerPublicUser("R&D Engineer", "rnd@protrack.com", "securePass123");
         assertNotNull(saved);
         assertEquals("R&D Engineer", saved.getFullName(), "Raw characters must be preserved without premature double-escaping");
 
         // 2. Verify empty or too short full names are rejected
         assertThrows(AppException.class, () -> {
-            authService.register("   ", "blank@protrack.com", "securePass123", Role.TEAM_MEMBER);
+            authService.registerPublicUser("   ", "blank@protrack.com", "securePass123");
         });
         assertThrows(AppException.class, () -> {
-            authService.register("A", "short@protrack.com", "securePass123", Role.TEAM_MEMBER);
+            authService.registerPublicUser("A", "short@protrack.com", "securePass123");
         });
     }
 
     @Test
-    @DisplayName("Verify registration allows choosing Role.TEAM_MEMBER, Role.PROJECT_MANAGER, and Role.ADMIN")
-    public void testRegistrationAllowsRoleSelection() throws AppException {
+    @DisplayName("Verify public registration always assigns Role.TEAM_MEMBER and service API accepts no role parameter")
+    public void testPublicRegistrationAlwaysAssignsTeamMember() throws AppException {
         when(mockUserDAO.emailExists(anyString(), any())).thenReturn(false);
 
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
@@ -81,25 +81,20 @@ public class RegistrationSecurityTest {
             return u;
         });
 
-        // 1. Team Member
-        User member = authService.register("New Developer", "dev@protrack.com", "Password123#", Role.TEAM_MEMBER);
-        assertNotNull(member);
-        assertEquals(Role.TEAM_MEMBER, captor.getValue().getRole());
+        User user = authService.registerPublicUser("Public User", "public@protrack.com", "Password123#");
+        assertNotNull(user);
+        assertEquals(Role.TEAM_MEMBER, captor.getValue().getRole(),
+                "Public self-registration must unconditionally assign Role.TEAM_MEMBER");
+    }
 
-        // 2. Project Manager
-        User pm = authService.register("Project Lead", "lead@protrack.com", "Password123#", Role.PROJECT_MANAGER);
-        assertNotNull(pm);
-        assertEquals(Role.PROJECT_MANAGER, captor.getValue().getRole());
-
-        // 3. Administrator
-        User admin = authService.register("System Admin", "sysadmin@protrack.com", "Password123#", Role.ADMIN);
-        assertNotNull(admin);
-        assertEquals(Role.ADMIN, captor.getValue().getRole());
-
-        // 4. Null role defaults to TEAM_MEMBER
-        User defaultRoleUser = authService.register("Default User", "default@protrack.com", "Password123#", null);
-        assertNotNull(defaultRoleUser);
-        assertEquals(Role.TEAM_MEMBER, captor.getValue().getRole());
+    @Test
+    @DisplayName("Verify AuthService public registration API has no method allowing a role parameter")
+    public void testAuthServiceHasNoRoleAcceptingPublicRegistrationMethod() {
+        boolean hasRoleParameterMethod = java.util.Arrays.stream(AuthService.class.getMethods())
+                .anyMatch(m -> m.getName().startsWith("register") &&
+                        java.util.Arrays.asList(m.getParameterTypes()).contains(Role.class));
+        assertFalse(hasRoleParameterMethod,
+                "AuthService must not expose any registration method accepting a Role parameter to prevent privilege escalation");
     }
 
     @Test
@@ -108,7 +103,7 @@ public class RegistrationSecurityTest {
         when(mockUserDAO.emailExists("existing@protrack.com", null)).thenReturn(true);
 
         AppException ex = assertThrows(AppException.class, () -> {
-            authService.register("Duplicate User", "existing@protrack.com", "ValidPass123", Role.TEAM_MEMBER);
+            authService.registerPublicUser("Duplicate User", "existing@protrack.com", "ValidPass123");
         });
 
         assertTrue(ex.getMessage().contains("already exists"));
@@ -121,7 +116,7 @@ public class RegistrationSecurityTest {
         when(mockSettingsDAO.getSetting(eq("allow_user_registration"), anyString())).thenReturn("false");
 
         AppException ex = assertThrows(AppException.class, () -> {
-            authService.register("Blocked User", "blocked@protrack.com", "ValidPass123", Role.TEAM_MEMBER);
+            authService.registerPublicUser("Blocked User", "blocked@protrack.com", "ValidPass123");
         });
 
         assertTrue(ex.getMessage().contains("disabled"));

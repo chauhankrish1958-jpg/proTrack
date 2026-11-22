@@ -19,7 +19,15 @@ import java.io.IOException;
 @WebServlet(name = "RegisterServlet", urlPatterns = {"/register"})
 public class RegisterServlet extends HttpServlet {
 
-    private final AuthService authService = new AuthService();
+    private final AuthService authService;
+
+    public RegisterServlet() {
+        this.authService = new AuthService();
+    }
+
+    public RegisterServlet(AuthService authService) {
+        this.authService = authService;
+    }
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -35,17 +43,10 @@ public class RegisterServlet extends HttpServlet {
         String password = request.getParameter("password");
         String confirmPassword = request.getParameter("confirmPassword");
 
-        String roleParam = request.getParameter("role");
-        Role role = Role.fromString(roleParam);
-        if (role == null) {
-            role = Role.TEAM_MEMBER;
-        }
-
         if (password == null || !password.equals(confirmPassword)) {
             request.setAttribute("errorMessage", "Passwords do not match.");
             request.setAttribute("fullName", fullName);
             request.setAttribute("email", email);
-            request.setAttribute("selectedRole", role.name());
             request.getRequestDispatcher("/WEB-INF/views/auth/register.jsp").forward(request, response);
             return;
         }
@@ -54,13 +55,12 @@ public class RegisterServlet extends HttpServlet {
             request.setAttribute("errorMessage", "Password must be at least 8 characters long.");
             request.setAttribute("fullName", fullName);
             request.setAttribute("email", email);
-            request.setAttribute("selectedRole", role.name());
             request.getRequestDispatcher("/WEB-INF/views/auth/register.jsp").forward(request, response);
             return;
         }
 
         try {
-            User registered = authService.register(fullName, email, password, role);
+            User registered = authService.registerPublicUser(fullName, email, password);
 
             HttpSession session = request.getSession(true);
             session.setAttribute("flash_success", "Account created successfully for " + registered.getFullName() + "! Please log in.");
@@ -69,14 +69,12 @@ public class RegisterServlet extends HttpServlet {
             request.setAttribute("errorMessage", e.getMessage());
             request.setAttribute("fullName", fullName);
             request.setAttribute("email", email);
-            request.setAttribute("selectedRole", role.name());
             request.getRequestDispatcher("/WEB-INF/views/auth/register.jsp").forward(request, response);
         } catch (Exception e) {
             getServletContext().log("Unexpected error during registration", e);
             request.setAttribute("errorMessage", "Registration failed due to a system error. Please try again.");
             request.setAttribute("fullName", fullName);
             request.setAttribute("email", email);
-            request.setAttribute("selectedRole", role.name());
             request.getRequestDispatcher("/WEB-INF/views/auth/register.jsp").forward(request, response);
         }
     }

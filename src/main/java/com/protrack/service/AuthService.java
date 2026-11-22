@@ -67,9 +67,10 @@ public class AuthService {
     }
 
     /**
-     * Registers a new user. Default role is TEAM_MEMBER unless specified.
+     * Registers a new public user. Always assigns Role.TEAM_MEMBER.
+     * Role escalation is strictly prohibited in public self-registration.
      */
-    public User register(String fullName, String email, String password, Role role) throws AppException {
+    public User registerPublicUser(String fullName, String email, String password) throws AppException {
         String allowReg = settingsDAO.getSetting("allow_user_registration", "true");
         if (!"true".equalsIgnoreCase(allowReg)) {
             throw new AppException("Public registration is currently disabled by administrator.");
@@ -95,7 +96,7 @@ public class AuthService {
             throw new AppException("An account with this email address already exists.");
         }
 
-        Role assignedRole = (role != null) ? role : Role.TEAM_MEMBER;
+        Role assignedRole = Role.TEAM_MEMBER;
         String hashedPassword = BCrypt.hashpw(password, BCrypt.gensalt(10));
 
         User user = UserFactory.createUser(0, trimmedName, email.trim().toLowerCase(), hashedPassword, assignedRole, "ACTIVE");
