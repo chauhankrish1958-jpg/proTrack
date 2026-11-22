@@ -73,4 +73,18 @@ public class ReportExportServiceTest {
         assertEquals("\"Text with \"\"quotes\"\"\"", ReportExportService.escapeCsv("Text with \"quotes\""));
         assertEquals("\"Line 1\nLine 2\"", ReportExportService.escapeCsv("Line 1\nLine 2"));
     }
+
+    @Test
+    @DisplayName("Verify CSV / Formula injection characters (=, +, -, @, TAB, CR) are neutralized with single quote prefix")
+    public void testFormulaInjectionNeutralized() {
+        assertEquals("\"'=HYPERLINK(...)\"", ReportExportService.escapeCsv("=HYPERLINK(...)"));
+        assertEquals("\"'+1\"", ReportExportService.escapeCsv("+1"));
+        assertEquals("\"'-1+1\"", ReportExportService.escapeCsv("-1+1"));
+        assertEquals("\"'@SUM(1)\"", ReportExportService.escapeCsv("@SUM(1)"));
+        assertEquals("\"'\tTAB_INDENT\"", ReportExportService.escapeCsv("\tTAB_INDENT"));
+        assertEquals("\"'\rCARRIAGE_RETURN\"", ReportExportService.escapeCsv("\rCARRIAGE_RETURN"));
+
+        // Normal text remains untouched
+        assertEquals("\"Normal text unchanged\"", ReportExportService.escapeCsv("Normal text unchanged"));
+    }
 }

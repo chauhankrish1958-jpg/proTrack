@@ -127,13 +127,21 @@ public class ReportExportService {
     }
 
     /**
-     * Escapes a single CSV value according to RFC 4180 specification.
+     * Escapes a single CSV value according to RFC 4180 specification,
+     * neutralizing formula injection characters (=, +, -, @, TAB, CR) by prefixing them with a single quote.
      */
     public static String escapeCsv(String value) {
         if (value == null) {
             return "\"\"";
         }
-        String escaped = value.replace("\"", "\"\"");
+        String sanitized = value;
+        if (!sanitized.isEmpty()) {
+            char firstChar = sanitized.charAt(0);
+            if (firstChar == '=' || firstChar == '+' || firstChar == '-' || firstChar == '@' || firstChar == '\t' || firstChar == '\r') {
+                sanitized = "'" + sanitized;
+            }
+        }
+        String escaped = sanitized.replace("\"", "\"\"");
         return "\"" + escaped + "\"";
     }
 }
